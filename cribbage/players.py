@@ -12,6 +12,7 @@ and whether they deal. Never the opponent's hand.
 """
 import itertools
 import random
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -48,6 +49,25 @@ def load_pegging_model(path=PEGGING_CHECKPOINT):
     return model
 
 
+def pegging_checkpoint(name):
+    """A pegging policy name -> its checkpoint path, or None for random.
+
+    'random' is random pegging, 'current' is checkpoints/pegging_net.pt, a
+    version tag like 'v2' is checkpoints/pegging_net_v2.pt, and anything
+    else is taken as a path.
+    """
+    if name == 'random':
+        return None
+    if name == 'current':
+        return PEGGING_CHECKPOINT
+    if Path(name).exists():
+        return name
+    path = f'{ROOT}/checkpoints/pegging_net_{name}.pt'
+    if not Path(path).exists():
+        raise FileNotFoundError(f"no checkpoint for {name!r} (looked for {path})")
+    return path
+
+
 class NetPlayer:
     """Discards with the Stage 1b model. Pegs with the Stage 3 model if one
     is supplied, otherwise at random.
@@ -60,13 +80,24 @@ class NetPlayer:
     per player per game spends nearly all its time on disk.
     """
 
-    def __init__(self, model=None, pegging_model=None):
+    def __init__(self, model=None, pegging_model=None, epsilon=0.0):
         self.model = load_model() if model is None else model
         self.pegging_model = pegging_model
+        self.epsilon = epsilon
         self.thrown = []            # my own discards - I saw them, they did not
 
     def choose_play(self, legal, state):
-        if self.pegging_model is None:
+        # Exploration. A deterministic argmax plays the same card in the same
+        # spot every time, so a self-play dataset ends up with thousands of
+        # examples of the move the model already likes and none at all of the
+        # alternatives - and the next generation inherits its predecessor's
+        # mistakes with no evidence to overturn them. Playing at random some
+        # of the time puts those alternatives in the data with real outcomes
+        # attached.
+        #
+        # Off by default: generation wants it on, evaluation wants it off so
+        # head-to-head results stay deterministic and comparable.
+        if self.pegging_model is None or random.random() < self.epsilon:
             return random.choice(legal)
 
         # encode_pegging wants the two cards I threw as part of what I have

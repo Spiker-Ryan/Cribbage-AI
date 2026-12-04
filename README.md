@@ -45,8 +45,40 @@ engine had to exist first.
 > 68.3% win rate against random pegging, +10 points per game, with both
 > sides discarding identically so pegging is the only variable.
 
-**4 - self-play iteration.** Regenerate with the trained model on both sides,
-retrain, repeat. Stop when consecutive versions play to a draw.
+**4 - self-play iteration.** Regenerate the pegging data with trained models
+at the table, retrain, repeat. One play in ten is random, so the data holds
+the moves the model would not have made, with real outcomes attached.
+
+Graded on duplicate deals: each deal is played twice with the seats swapped,
+and both sides discard with the same model, so identical hands and cribs get
+counted and only pegging differs. Noise drops from ±0.5 to ±0.1 points a
+game - enough to separate neighbouring versions, which random deals are not.
+
+Pegging points per game, row against column (±0.07):
+
+|              | random |    v1 |    v2 |    v3 |
+|--------------|-------:|------:|------:|------:|
+| v1           |  +9.46 |       |       |       |
+| v2           |  +9.28 | +1.69 |       |       |
+| v3           |  +9.46 | +1.11 | +1.47 |       |
+| v4 self-play |  +9.59 | +1.29 | +0.41 | +1.05 |
+| v4 pool      |  +9.92 | +2.16 | +1.33 | +0.61 |
+
+> Pure self-play does not converge cleanly. Each version is labelled by
+> games against its predecessor, so it learns to beat that predecessor in
+> particular and gives some of it back elsewhere - three times running.
+> The self-play v4 beats v3 by 1.05 and v2 by only 0.41.
+>
+> Drawing each seat's policy from {v1, v2, v3} instead labels decisions by
+> what they are worth against the whole population. That model beats every
+> earlier version, is the best of all against random and v1, and edges the
+> self-play v4 head to head (+0.13 ± 0.06). It is the default now
+> (`pegging_net.pt`).
+
+Gains are shrinking - v3 over v2 by 1.47, the pool v4 over v3 by 0.61 - and
+"consecutive versions draw" is the wrong stopping rule when a version can
+beat its predecessor while getting worse against the rest. The test is
+whether it beats every earlier version.
 
 **2 - opponent model** (not built). Predict the opponent's hidden cards.
 The pegging net's `give` column is consistently its weaker one, and that is
@@ -56,12 +88,21 @@ exactly the quantity that depends on cards it cannot see.
 
 Everything runs as a module from the project root:
 
+    python3 -m pytest                           # ~5 s: known-answer scoring, engine invariants
+
     python3 -m scripts.gen_discard_crib_data    # ~3 hours, 1.5M rows
     python3 -m ml.train discard
 
-    python3 -m scripts.gen_pegging_data         # ~20 min, 10M decisions
-    python3 -m ml.train pegging
-    python3 -m scripts.eval_pegging
+    python3 -m scripts.gen_pegging_data         # ~3 min on 10 cores, 10M decisions
+    python3 -m ml.train pegging                 # ~15 min
+    python3 -m scripts.eval_pegging             # current model vs random pegging
+
+Stage 4 names everything by version, so each generation's data and weights
+survive the next:
+
+    python3 -m scripts.gen_pegging_data --pool v1,v2,v3,v4_pool --out data/raw/pegging_pool_v4.jsonl
+    python3 -m ml.train pegging --data data/raw/pegging_pool_v4.jsonl --out checkpoints/pegging_net_v5.pt
+    python3 -m scripts.eval_pegging v5 v4_pool  # head to head, duplicate deals
 
 Plain `python3 path/to/script.py` will not work - Python puts the script's
 own directory on the import path, not the project root.
