@@ -26,11 +26,14 @@ match with random pegging.
 
 A policy is 'random', 'current' (checkpoints/pegging_net.pt), a version
 tag like 'v2' (checkpoints/pegging_net_v2.pt), or a path to a checkpoint.
+'search' is the current net simulating each choice (cribbage/search.py),
+'search90' does so only once someone has 90, and 'search:v3' uses v3.
 """
 import argparse
 import math
 import os
 import random
+import re
 from multiprocessing import Pool
 
 import torch
@@ -39,6 +42,7 @@ from cribbage.batch import play_match
 from cribbage.engine import CribbageGame, GameOver
 from cribbage.players import (NetPlayer, load_model, load_pegging_model,
                               pegging_checkpoint)
+from cribbage.search import Search, SearchPlayer
 
 NUM_DEALS = 4000
 
@@ -83,25 +87,41 @@ def play(seat0, seat1, seed):
 _models = {}
 
 
-def _init_worker(path_a, path_b):
+def policy(name):
+    """A policy name -> (checkpoint or None, score to simulate from or None)."""
+    searching = re.fullmatch(r'search(\d*)(?::(.+))?', name)
+    if not searching:
+        return pegging_checkpoint(name), None
+    floor, net = searching.groups()
+    return pegging_checkpoint(net or 'current'), int(floor or 0)
+
+
+def _init_worker(*policies):
     # one thread per process: the batches are a handful of rows, where
     # torch's thread pool costs more than it saves, and ten processes are
     # already using every core
     torch.set_num_threads(1)
     os.nice(5)
     _models['discard'] = load_model()
-    _models['a'] = load_pegging_model(path_a) if path_a else None
-    _models['b'] = load_pegging_model(path_b) if path_b else None
+    for side, (path, floor) in zip('ab', policies):
+        net = load_pegging_model(path) if path else None
+        _models[side] = net if floor is None else Search(net, _models['discard'], floor=floor)
+
+
+def _player(model, seed):
+    if isinstance(model, Search):
+        return SearchPlayer(_models['discard'], model.net, floor=model.floor, seed=seed)
+    return NetPlayer(_models['discard'], model)
 
 
 def _play_pair(seed):
     """One deal, both seatings. Returns A's results averaged over the two."""
-    discard, a, b = _models['discard'], _models['a'], _models['b']
+    a, b = _models['a'], _models['b']
     win = margin = peg_diff = 0.0
 
     for a_seat in (0, 1):
         # fresh players each game - NetPlayer remembers its own discards
-        players = [NetPlayer(discard, a), NetPlayer(discard, b)]
+        players = [_player(a, seed), _player(b, seed)]
         if a_seat == 1:
             players.reverse()
 
@@ -116,6 +136,9 @@ def _play_pair(seed):
 def _play_batch(task):
     """A block of deals in the batched simulator, same results as above."""
     seed, n = task
+    for model in (_models['a'], _models['b']):
+        if isinstance(model, Search):
+            model.generator = torch.Generator().manual_seed(seed + 1)
     r = play_match(_models['a'], _models['b'], _models['discard'], n,
                    torch.Generator().manual_seed(seed))
     return r.tolist()
@@ -135,15 +158,17 @@ def match(name_a, name_b, n_deals, seed=0, engine=False, procs=4):
     of per-pair results - the two games inside a pair are deliberately as
     correlated as possible and must not be counted as separate samples.
     """
-    paths = (pegging_checkpoint(name_a), pegging_checkpoint(name_b))
+    policies = policy(name_a), policy(name_b)
+    # simulating takes a few hundred times longer
+    size = 500 if all(floor is None for _, floor in policies) else 100
 
-    with Pool(procs, initializer=_init_worker, initargs=paths) as pool:
-        if engine or None in paths:
+    with Pool(procs, initializer=_init_worker, initargs=policies) as pool:
+        if engine or None in [path for path, _ in policies]:
             seeds = [seed * 10_000_000 + i for i in range(n_deals)]
             results = pool.map(_play_pair, seeds, chunksize=50)
         else:
-            blocks = [(seed * 1_000_000 + i, min(500, n_deals - start))
-                      for i, start in enumerate(range(0, n_deals, 500))]
+            blocks = [(seed * 1_000_000 + i, min(size, n_deals - start))
+                      for i, start in enumerate(range(0, n_deals, size))]
             results = [row for block in pool.map(_play_batch, blocks, chunksize=1)
                        for row in block]
 
@@ -195,10 +220,12 @@ def main():
     # Harness check. A deterministic policy against itself over duplicate
     # deals must come out at exactly 50% and +0.00: both games of a pair
     # are the same game with the seat labels swapped. Anything else means
-    # the two games were not dealt the same cards.
-    c = match(args.a, args.a, min(args.deals, 200), args.seed, args.engine, args.procs)
+    # the two games were not dealt the same cards. A simulating player rolls
+    # dice, so there the net it is built on stands in for it.
+    name = 'current' if policy(args.a)[1] is not None else args.a
+    c = match(name, name, min(args.deals, 200), args.seed, args.engine, args.procs)
     ok = c["win_rate"][0] == 0.5 and c["margin"][0] == 0 and c["peg_diff"][0] == 0
-    print(f"\nharness check ({args.a} vs itself): "
+    print(f"\nharness check ({name} vs itself): "
           f"{c['win_rate'][0]:.1%}, {c['margin'][0]:+.2f} - "
           f"{'ok' if ok else 'FAILED - deals are not being duplicated'}")
 

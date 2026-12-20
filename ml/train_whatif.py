@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from cribbage.batch import encode_options, score_show
+from cribbage.batch import encode_options, outcomes, score_show
 from cribbage.players import ROOT, load_pegging_model, pegging_checkpoint
 from cribbage.winprob import MAX_AWARDS, TARGET, load_table
 from ml.features import PEGGING_RANK_FEATURE_SIZE, PEGGING_WIN_FEATURE_SIZE
@@ -72,36 +72,6 @@ class Scores:
         pick = lambda rows: rows[torch.randint(len(rows), (n,), generator=self.gen)]
         return torch.where(torch.rand(n, 1, generator=self.gen) < late,
                            pick(self.late), pick(self.all))
-
-
-def outcomes(awards, before, seat, start, table):
-    """For (N, 4) options from (N, 2) scores at the deal, dealer's first:
-    my chance of winning and my point differential, the score when I had to
-    choose (mine, theirs), and whether the game was still going by then."""
-    points = awards.long()
-    dealer, pone = points.clamp(min=0).cumsum(2), (-points).clamp(min=0).cumsum(2)
-    d = start[:, 0, None, None] + dealer
-    p = start[:, 1, None, None] + pone
-    d_end, p_end = d[..., -1], p[..., -1]
-
-    onward = 1 - table[p_end.clamp(max=TARGET - 1), d_end.clamp(max=TARGET - 1)]
-    d_step, p_step = (d < TARGET).sum(2), (p < TARGET).sum(2)
-    over = (d_end >= TARGET) | (p_end >= TARGET)
-    win = torch.where(over, (d_step < p_step).float(), onward)
-    diff = (dealer[..., -1] - pone[..., -1]).float()
-
-    # every option shares what came before the choice, so read it off any
-    # real one - unused slots are all zeros, hence the max
-    at = (before - 1).clamp(min=0)[:, None, None].expand(-1, 4, 1)
-    sofar = lambda t: t.gather(2, at)[..., 0].amax(1) * (before > 0)
-    now = torch.stack([start[:, 0] + sofar(dealer), start[:, 1] + sofar(pone)], 1)
-    live = (now < TARGET).all(1)
-
-    mine = seat == 0
-    win = torch.where(mine[:, None], win, 1 - win)
-    diff = torch.where(mine[:, None], diff, -diff)
-    now = torch.where(mine[:, None], now, now.flip(1))
-    return win, diff, now, live
 
 
 def point_value(now, seat, table, reach=4):

@@ -6,7 +6,7 @@ checked against a known-correct answer rather than a loss curve.
 
 ## Layout
 
-    cribbage/    rules - cards, scoring, engine, players
+    cribbage/    rules - cards, scoring, engine, players, simulation
     ml/          features, models, training, evaluation
     scripts/     data generation and head-to-head evaluation
     tests/       known-answer tests and engine invariants
@@ -190,12 +190,35 @@ them is not. Each player below against `v5_points` in real games:
 >
 > Running the simulation at the table works. It is the first player here to
 > win more by scoring less. Whether simulating early on adds to simulating
-> late is not settled: +0.7% ± 0.5%. Either way it is far short of the 7.4%
-> above, so most of that figure was not there to be won from this net and
-> this simulation.
+> late is not settled: +0.7% ± 0.5%.
 >
 > It imagines opponents who play like `v4_ranks_all`, not the net it faces.
 > When no 64 hands fit, about one choice in six, it falls back on the net.
+
+*The simulating player* (`cribbage/search.py`). The same idea made into a
+player, with `v5_points` as its net. An opponent's odd play makes a hand
+less likely instead of ruling it out, so it almost always has hands to work
+with. It overrules the net only on a lead of half a standard error.
+
+Win rate over 2,000 duplicate deals each, next to what the net does alone
+(4,000 deals, ± 0.3%):
+
+| opponent         | `v5_points` alone | imagines only itself | imagines four nets |
+|------------------|------------------:|---------------------:|-------------------:|
+| v5_points        | 50.0%             | 56.2% ± 0.4%         | **54.2% ± 0.4%**   |
+| v4_ranks_all     | 52.7%             | 54.7% ± 0.4%         | **55.0% ± 0.4%**   |
+| v3 *             | 54.9%             | 54.6% ± 0.4%         | **56.2% ± 0.5%**   |
+| v4_selfplay *    | 54.3%             | -                    | **56.3% ± 0.5%**   |
+
+> Imagining only its own net, it crushed that net and gained nothing on v3:
+> a good part of the edge was knowing who it was playing. So each imagined
+> hand is now held by one of four nets (v5_points, v4_ranks_all, v2, v1),
+> and those that fit the plays so far count for more. That gives up 2 points
+> against the net itself and gains everywhere else it was tried.
+>
+> The starred two are not among the four. Simulating adds 1.3 and 2.0 points
+> of win rate against them, about ± 0.6 each. They are still relatives of
+> the nets it imagines. How it does against people is not measured.
 
 **2 - opponent model** (not built). Predict the opponent's hidden cards.
 The pegging net's `give` column is consistently its weaker one, and that is
@@ -205,7 +228,9 @@ exactly the quantity that depends on cards it cannot see.
 
 Everything runs as a module from the project root:
 
-    python3 -m pytest                           # ~5 s: known-answer scoring, engine invariants
+    python3 -m scripts.play                     # play against it in the terminal
+
+    python3 -m pytest                           # ~1 min: scoring, engine, simulator, players
 
     python3 -m scripts.gen_discard_crib_data    # ~3 hours, 1.5M rows
     python3 -m ml.train discard
@@ -237,6 +262,8 @@ that cannot see the score. Both scripts use v4_ranks_all and refuse one that can
     zsh pilot/run.sh                            # ~12 min, picks up where it stopped
     python3 -m pilot.search_match 90 5000       # ~3 min: simulate from 90 up
     python3 -m pilot.search_match 0 2000        # ~9 min: simulate every choice
+
+    python3 -m scripts.eval_pegging search v3 --deals 2000      # ~10 min: the simulating player
 
 Plain `python3 path/to/script.py` will not work - Python puts the script's
 own directory on the import path, not the project root.

@@ -165,7 +165,8 @@ def play_rounds(kept, thrown, cut, model, forced=None, check_seat=None, plays=8,
       seat, slot  (B, 8)  who played each card, and from which slot
       legal       (B, 8, 4)  which of their slots they could have played
       choices     (B, 8)  how many different ranks that was
-      agreed      (B,)    the net would have made all of check_seat's plays
+      misses      (B,)    how many of check_seat's plays the net would not make
+      agreed      (B,)    it would have made them all
       before      (B, 8)  how many awards came before each card was played
       pegged      (B,)    how many awards came before the show
       state       what the player could see at each card, for encode_options
@@ -208,7 +209,7 @@ def play_rounds(kept, thrown, cut, model, forced=None, check_seat=None, plays=8,
     log_slot = torch.zeros(B, 8, dtype=torch.long)
     log_legal = torch.zeros(B, 8, 4, dtype=torch.bool)
     log_choices = torch.zeros(B, 8, dtype=torch.long)
-    agreed = torch.ones(B, dtype=torch.bool)
+    misses = torch.zeros(B, dtype=torch.long)
     before = torch.zeros(B, 8, dtype=torch.long)
     state = {"held": torch.full((B, 8, 4), -1), "recent": torch.full((B, 8, MAX_PILE), -1),
              "length": torch.zeros(B, 8, dtype=torch.long),
@@ -286,7 +287,7 @@ def play_rounds(kept, thrown, cut, model, forced=None, check_seat=None, plays=8,
         if forced is not None:
             scripted = script >= 0
             if check_seat is not None:
-                agreed &= ~(scripted & (turn == check_seat) & (slot != script))
+                misses += scripted & (turn == check_seat) & (slot != script)
             slot = torch.where(scripted, script, slot)
 
         played = held[row, slot]
@@ -311,8 +312,38 @@ def play_rounds(kept, thrown, cut, model, forced=None, check_seat=None, plays=8,
         award(dealer, score_show(thrown.reshape(B, 4), cut, True))
 
     return awards, {"seat": log_seat, "slot": log_slot, "legal": log_legal,
-                    "choices": log_choices, "agreed": agreed,
+                    "choices": log_choices, "misses": misses, "agreed": misses == 0,
                     "before": before, "pegged": pegged, "state": state}
+
+
+def outcomes(awards, before, seat, start, table):
+    """For (N, 4) options from (N, 2) scores at the deal, dealer's first:
+    my chance of winning and my point differential, the score when I had to
+    choose (mine, theirs), and whether the game was still going by then."""
+    points = awards.long()
+    dealer, pone = points.clamp(min=0).cumsum(2), (-points).clamp(min=0).cumsum(2)
+    d = start[:, 0, None, None] + dealer
+    p = start[:, 1, None, None] + pone
+    d_end, p_end = d[..., -1], p[..., -1]
+
+    onward = 1 - table[p_end.clamp(max=TARGET_SCORE - 1), d_end.clamp(max=TARGET_SCORE - 1)]
+    d_step, p_step = (d < TARGET_SCORE).sum(2), (p < TARGET_SCORE).sum(2)
+    over = (d_end >= TARGET_SCORE) | (p_end >= TARGET_SCORE)
+    win = torch.where(over, (d_step < p_step).float(), onward)
+    diff = (dealer[..., -1] - pone[..., -1]).float()
+
+    # every option shares what came before the choice, so read it off any
+    # real one - unused slots are all zeros, hence the max
+    at = (before - 1).clamp(min=0)[:, None, None].expand(-1, 4, 1)
+    sofar = lambda t: t.gather(2, at)[..., 0].amax(1) * (before > 0)
+    now = torch.stack([start[:, 0] + sofar(dealer), start[:, 1] + sofar(pone)], 1)
+    live = (now < TARGET_SCORE).all(1)
+
+    mine = seat == 0
+    win = torch.where(mine[:, None], win, 1 - win)
+    diff = torch.where(mine[:, None], diff, -diff)
+    now = torch.where(mine[:, None], now, now.flip(1))
+    return win, diff, now, live
 
 
 def deal(n, generator=None):
