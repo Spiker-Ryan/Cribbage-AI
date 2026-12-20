@@ -104,6 +104,39 @@ ranks. Encoding each card by rank alone (181 inputs), on the same data:
 > per pegging point per game - but all of these models maximise points,
 > and none can see the score.
 
+**5 - playing for wins.** The goal is games, but every net above maximises
+points and none can see the score. Two questions first: what is a position
+worth in wins, and how much does chasing points give away?
+
+*The table.* P(win) for every score, either player dealing. The agent is
+blind to the score, so it plays a round the same way from anywhere: simulate
+600,000 rounds with no finish line, log every award in order, and work
+backwards from 121. Order matters, since pone counts first.
+
+> Against 60,000 whole games it never saw, predicted and observed win rates
+> agree within 0.3 points at every stage of the game. The first dealer wins
+> 56.0%. One more point is worth 2% of a game at 0-0, 9.4% to pone at
+> 110-110, and 0.1% to the dealer at 105-118 - all one to the agent.
+
+*The gap.* For decisions the agent really faces, play every option out and
+compare what it picked with the best option for points and the best for
+wins. Win rate per game for one player choosing better:
+
+|            | better points | then wins, not points |
+|------------|--------------:|----------------------:|
+| discards   | +1.2% ± 0.5%  | +1.2% ± 0.2%          |
+| pegging    | +6.7% ± 1.1%  | +2.0% ± 0.3%          |
+| **total**  | **+7.9% ± 1.2%** | **+3.2% ± 0.3%**   |
+
+> The wrong objective costs about 3 points of win rate, 87% of it
+> once someone passes 90. At 115 and up the best discard for wins is a
+> different one 72% of the time. But the larger leak is pegging that is
+> simply wrong about points, about equally at every score.
+>
+> These are estimates from simulation, not match results. They add up single
+> decisions, and the simulated opponent is the agent itself, so part of the
+> pegging figure is knowing exactly who you are playing.
+
 **2 - opponent model** (not built). Predict the opponent's hidden cards.
 The pegging net's `give` column is consistently its weaker one, and that is
 exactly the quantity that depends on cards it cannot see.
@@ -128,6 +161,11 @@ survive the next:
     python3 -m ml.train pegging --features ranks --max-rows 11000000 \
         --data data/raw/pegging_pool_v4.jsonl --out checkpoints/pegging_net_v5.pt
     python3 -m scripts.eval_pegging v5 v4_ranks_all     # head to head, duplicate deals
+
+Stage 5. The table describes one agent, so rebuild it when the agent changes:
+
+    python3 -m scripts.build_win_table          # ~4 min: table, then checked on real games
+    python3 -m scripts.measure_win_gap          # ~4 min: win rate lost by maximising points
 
 Plain `python3 path/to/script.py` will not work - Python puts the script's
 own directory on the import path, not the project root.
