@@ -267,6 +267,16 @@ def play_rounds(kept, thrown, cut, model, forced=None, check_seat=None, plays=8,
             # cards of one rank tie exactly; take the first, as NetPlayer does
             best = worth == worth.amax(1, keepdim=True)
             slot[g] = torch.where(best, slots, 9).amin(1)
+            if hasattr(net, "improve"):
+                # a player that thinks past its net. It gets its own cards
+                # and what has been played - never the other hand.
+                past_seat, past_slot = log_seat[g, :k], log_slot[g, :k]
+                slot[g] = net.improve(
+                    slot[g], me=t, kept=kept[g, t], thrown=thrown[g, t], cut=cut[g],
+                    hist_seat=past_seat,
+                    hist_slot=torch.where(past_seat == t[:, None], past_slot, -1),
+                    hist_card=kept[g[:, None], past_seat, past_slot],
+                    legal=mine[g], before=n_awards[g], start=scores[g], running=running[g])
 
         if explore:
             stray = torch.rand(B, generator=generator) < explore

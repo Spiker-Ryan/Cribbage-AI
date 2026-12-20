@@ -123,13 +123,13 @@ wins. Win rate per game for one player choosing better:
 
 |            | better points | then wins, not points |
 |------------|--------------:|----------------------:|
-| discards   | +1.2% ± 0.5%  | +1.2% ± 0.2%          |
-| pegging    | +6.7% ± 1.1%  | +2.0% ± 0.3%          |
-| **total**  | **+7.9% ± 1.2%** | **+3.2% ± 0.3%**   |
+| discards   | +1.4% ± 0.3%  | +1.1% ± 0.1%          |
+| pegging    | +7.4% ± 0.9%  | +1.9% ± 0.2%          |
+| **total**  | **+8.8% ± 1.0%** | **+3.1% ± 0.2%**   |
 
-> The wrong objective costs about 3 points of win rate, 87% of it
+> The wrong objective costs about 3 points of win rate, nearly 90% of it
 > once someone passes 90. At 115 and up the best discard for wins is a
-> different one 72% of the time. But the larger leak is pegging that is
+> different one 73% of the time. But the larger leak is pegging that is
 > simply wrong about points, about equally at every score.
 >
 > These are estimates from simulation, not match results. They add up single
@@ -170,11 +170,32 @@ replayed from a random score and priced by the table:
 > it. It still gives up 0.8 pegging points a game and wins nothing for them,
 > even past 105, where the gap above says the gains are.
 >
-> The likely reason is luck in the labels. Each one is a single deal, where
-> the gap measurement averaged 500. Checked on held-out deals (on `v5_wins`
-> and a short run of the fixed version), small predicted gains from
-> overruling the points net are not real; only the boldest calls at 105-114
-> are. Next to try: labels averaged over many deals, for late positions only.
+*A pilot: average, then simulate* (`pilot/`). Was it luck in the labels?
+133,000 late decisions, each option played against 64 opponent hands that
+fit everything seen, priced at 16 late scores. Picking straight from those
+averages is worth +1.50% ± 0.08% a game over `v5_points`. Training a net on
+them is not. Each player below against `v5_points` in real games:
+
+| from 90 up, unless noted             | win rate        | pegging points |
+|--------------------------------------|----------------:|---------------:|
+| net, single-deal labels              | 49.81% ± 0.12%  | -0.56 |
+| net, averaged labels                 | 49.90% ± 0.13%  | -0.62 |
+| net, averaged labels, trained longer | 49.98% ± 0.09%  | -0.75 |
+| **simulating each choice**           | **51.17% ± 0.19%** | -0.72 |
+| **simulating each choice, all game** | **51.85% ± 0.42%** | -0.55 |
+
+> Averaging was not the cure. The nets explain only about half of the real
+> differences in win chance, even on decisions they trained on. Telling them
+> whose cards they had seen changed nothing, and a bigger net did worse.
+>
+> Running the simulation at the table works. It is the first player here to
+> win more by scoring less. Whether simulating early on adds to simulating
+> late is not settled: +0.7% ± 0.5%. Either way it is far short of the 7.4%
+> above, so most of that figure was not there to be won from this net and
+> this simulation.
+>
+> It imagines opponents who play like `v4_ranks_all`, not the net it faces.
+> When no 64 hands fit, about one choice in six, it falls back on the net.
 
 **2 - opponent model** (not built). Predict the opponent's hidden cards.
 The pegging net's `give` column is consistently its weaker one, and that is
@@ -212,6 +233,10 @@ that cannot see the score. Both scripts use v4_ranks_all and refuse one that can
     python3 -m ml.train_whatif wins --start v5_points --epochs 3 --lr 3e-4 \
         --out checkpoints/pegging_net_v5_wins_taught.pt
     python3 -m scripts.eval_pegging v5_wins_taught v5_points
+
+    zsh pilot/run.sh                            # ~12 min, picks up where it stopped
+    python3 -m pilot.search_match 90 5000       # ~3 min: simulate from 90 up
+    python3 -m pilot.search_match 0 2000        # ~9 min: simulate every choice
 
 Plain `python3 path/to/script.py` will not work - Python puts the script's
 own directory on the import path, not the project root.

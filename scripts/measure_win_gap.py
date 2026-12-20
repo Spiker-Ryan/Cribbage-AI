@@ -18,7 +18,8 @@ still costs a little, so the gaps are slight underestimates.
 
 Hidden cards are drawn from what the player could actually infer: any hand
 from which the agent, in the opponent's seat, would have kept the cards
-they have shown and played them in that order.
+they have shown and played them in that order, with nothing playable
+whenever they said go.
 
 Gaps are per game for one player making the better choice every time, to
 first order: later decisions are still the agent's. The opponent simulated
@@ -136,12 +137,13 @@ def price_discard(gen, rng):
     return compare(run, 15, agent, n, scores)[0]
 
 
-def possible_opponents(mine, cut, seat, shown, history, gen, need):
+def possible_opponents(mine, cut, seat, shown, history, slot, gen, need):
     """Opponent hands consistent with everything this player has seen.
 
     mine is (kept, thrown), shown the cards the opponent has played, and
-    history the (seat, slot) of every play so far. Returns kept, thrown and
-    the script replaying that history, for each hand found.
+    history the (seat, slot) of every play so far; slot is any card this
+    player could now play. Returns kept, thrown and the script replaying
+    that history, for each hand found.
     """
     opp = 1 - seat
     known = torch.cat([mine[0], mine[1], cut[None], shown])
@@ -168,6 +170,7 @@ def possible_opponents(mine, cut, seat, shown, history, gen, need):
             continue
 
         forced = torch.full((m, 8), -1)
+        forced[:, len(history)] = slot
         seen = 0
         for i, (who, slot) in enumerate(history):
             if who == seat:
@@ -176,14 +179,17 @@ def possible_opponents(mine, cut, seat, shown, history, gen, need):
                 forced[:, i] = (kept == shown[seen]).long().argmax(1)
                 seen += 1
         if len(shown):
-            # and played them in that order?
+            # and played them in that order? A hand that could have played
+            # when they said go has the turns come out differently, up to and
+            # including this one.
+            turns = torch.tensor([who for who, _ in history] + [seat])
             both, throws = torch.empty(m, 2, 4).long(), torch.empty(m, 2, 2).long()
             both[:, seat], throws[:, seat] = mine[0], mine[1]
             both[:, opp], throws[:, opp] = kept, thrown
             _, log = play_rounds(both, throws, cut.expand(m), _w['pegging'],
                                  forced=forced, check_seat=torch.full((m,), opp),
-                                 plays=len(history))
-            ok = log["agreed"]
+                                 plays=len(turns))
+            ok = log["agreed"] & (log["seat"][:, :len(turns)] == turns).all(1)
             kept, thrown, forced = kept[ok], thrown[ok], forced[ok]
         found.append((kept, thrown, forced))
         have += len(kept)
@@ -207,7 +213,7 @@ def price_play(gen, rng):
     rounds, logs, cuts = _w['played']
     i, k = _w['decisions'].pop()
     awards, cut = rounds[i:i + 1], cuts[i:i + 1]
-    log = {name: column[i:i + 1] for name, column in logs.items()}
+    log = {name: column[i:i + 1] for name, column in logs.items() if name != "state"}
     seat = int(log["seat"][0, k])
     history = list(zip(log["seat"][0, :k].tolist(), log["slot"][0, :k].tolist()))
     kept, thrown, cut = log["kept"][0], log["thrown"][0], cut[0]
@@ -215,8 +221,8 @@ def price_play(gen, rng):
 
     shown = torch.tensor([int(kept[who, slot]) for who, slot in history if who != seat],
                          dtype=torch.long)
-    worlds = possible_opponents((kept[seat], thrown[seat]), cut, seat, shown, history, gen,
-                                _w['n_deals'])
+    worlds = possible_opponents((kept[seat], thrown[seat]), cut, seat, shown, history,
+                                int(log["slot"][0, k]), gen, _w['n_deals'])
     if worlds is None or len(worlds[0]) < 100:
         return None
     their_kept, their_thrown, script = worlds

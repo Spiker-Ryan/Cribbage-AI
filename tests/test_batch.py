@@ -118,3 +118,32 @@ def test_matches_are_the_engines():
     fast = play_match(*args, torch.Generator().manual_seed(5))
     slow = engine_match(*args, torch.Generator().manual_seed(5))
     assert fast[:, :2].tolist() == [list(row) for row in slow]
+
+
+def test_a_player_that_improves_on_its_net_sees_only_its_own_cards():
+    discard, net = models()
+
+    class Spy(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.fc1, self.calls = net.fc1, 0
+
+        def forward(self, x):
+            return net(x)
+
+        def improve(self, slot, me, kept, thrown, hist_seat, hist_slot, hist_card, legal, **_):
+            self.calls += 1
+            row = torch.arange(len(slot))
+            assert legal[row, slot].all()
+            mine = hist_seat == me[:, None]
+            assert (hist_slot[~mine] == -1).all()
+            held = (kept[:, :, None] == hist_card[:, None, :]).any(1)
+            assert (held == mine).all()             # so kept is this player's hand
+            return slot
+
+    hands, cut = deal(200, torch.Generator().manual_seed(8))
+    plain, _ = play_deals(hands, cut, discard, net)
+    spy = Spy()
+    scores = torch.zeros(200, 2, dtype=torch.long)
+    spied, _ = play_deals(hands, cut, discard, spy, scores=scores)
+    assert spy.calls and torch.equal(plain, spied)
