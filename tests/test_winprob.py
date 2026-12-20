@@ -9,9 +9,10 @@ the same game the real engine plays.
 import random
 
 import numpy as np
+import pytest
 
 from cribbage.engine import CribbageGame
-from cribbage.players import RandomPlayer
+from cribbage.players import load_score_blind, pegging_checkpoint, RandomPlayer
 from cribbage.winprob import (TARGET, OpenRound, build_table, pack, replay,
                               running_totals)
 
@@ -90,3 +91,9 @@ def test_open_rounds_replay_to_the_real_game():
             dealer = 1 - dealer
 
         assert scores == real.scores and scores[winner] >= TARGET, seed
+
+
+def test_nets_that_read_the_score_are_refused():
+    load_score_blind(pegging_checkpoint('v4_ranks_all'))
+    with pytest.raises(ValueError, match="reads the score"):
+        load_score_blind(pegging_checkpoint('v5_points'))

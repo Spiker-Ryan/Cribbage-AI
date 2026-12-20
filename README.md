@@ -97,8 +97,7 @@ ranks. Encoding each card by rank alone (181 inputs), on the same data:
 > whole 10.6M-decision file in memory, and training on all of it adds a
 > little more - 52.3% against the pool v4, +0.16 ± 0.05 pegging points
 > over the 5M-row version (its win-rate edge, 50.5% ± 0.3, is not yet
-> significant). That model, `v4_ranks_all`, is the default now
-> (`pegging_net.pt`).
+> significant). That model is `v4_ranks_all`.
 >
 > Every gain so far has converted to wins at roughly 2 points of win rate
 > per pegging point per game - but all of these models maximise points,
@@ -137,6 +136,46 @@ wins. Win rate per game for one player choosing better:
 > decisions, and the simulated opponent is the agent itself, so part of the
 > pegging figure is knowing exactly who you are playing.
 
+*What-if training.* Until here a label was what happened after the card that
+was played, so two options were only ever compared across different deals.
+Now every option at a decision is played out on the same deal
+(`scripts/gen_whatif_data.py`), and the luck they share cancels. 12.4M
+decisions, opponents drawn from v1 to v4. The net can also see both scores
+and what its own hand will count.
+
+Trained on points, against each version (4,000 duplicate deals each):
+
+| `v5_points` vs | win rate (± 0.3%) | pegging points per game |
+|----------------|------------------:|------------------------:|
+| v4_ranks_all   | 52.7%             | +1.23 |
+| v4_pool        | 54.0%             | +1.89 |
+| v3             | 54.9%             | +2.36 |
+| v2             | 55.6%             | +2.70 |
+| v1             | 56.8%             | +3.25 |
+
+> The biggest gain from one change so far, and the default now
+> (`pegging_net.pt`). It still maximises points.
+
+*Training on wins has not worked yet.* Same data, with each award log
+replayed from a random score and priced by the table:
+
+| net              | vs v4_ranks_all | vs v5_points |
+|------------------|----------------:|-------------:|
+| `v5_wins`        | 51.3% ± 0.3%    | 49.0% ± 0.3% |
+| `v5_wins_taught` | 52.1% ± 0.3%    | 49.5% ± 0.1% |
+
+> `v5_wins` was trained with a bug: the value of a point ignored reaching
+> 121, so at 120-120 it came out at 1% of a game. `v5_wins_taught` has that
+> fixed, starts from `v5_points` and takes the points part of its label from
+> it. It still gives up 0.8 pegging points a game and wins nothing for them,
+> even past 105, where the gap above says the gains are.
+>
+> The likely reason is luck in the labels. Each one is a single deal, where
+> the gap measurement averaged 500. Checked on held-out deals (on `v5_wins`
+> and a short run of the fixed version), small predicted gains from
+> overruling the points net are not real; only the boldest calls at 105-114
+> are. Next to try: labels averaged over many deals, for late positions only.
+
 **2 - opponent model** (not built). Predict the opponent's hidden cards.
 The pegging net's `give` column is consistently its weaker one, and that is
 exactly the quantity that depends on cards it cannot see.
@@ -162,10 +201,17 @@ survive the next:
         --data data/raw/pegging_pool_v4.jsonl --out checkpoints/pegging_net_v5.pt
     python3 -m scripts.eval_pegging v5 v4_ranks_all     # head to head, duplicate deals
 
-Stage 5. The table describes one agent, so rebuild it when the agent changes:
+Stage 5. The table replays each round from every score, so it needs an agent
+that cannot see the score. Both scripts use v4_ranks_all and refuse one that can:
 
     python3 -m scripts.build_win_table          # ~4 min: table, then checked on real games
     python3 -m scripts.measure_win_gap          # ~4 min: win rate lost by maximising points
+
+    python3 -m scripts.gen_whatif_data --shards 24      # 5-45 min, 12.4M decisions
+    python3 -m ml.train_whatif points --epochs 3 --out checkpoints/pegging_net_v5_points.pt
+    python3 -m ml.train_whatif wins --start v5_points --epochs 3 --lr 3e-4 \
+        --out checkpoints/pegging_net_v5_wins_taught.pt
+    python3 -m scripts.eval_pegging v5_wins_taught v5_points
 
 Plain `python3 path/to/script.py` will not work - Python puts the script's
 own directory on the import path, not the project root.

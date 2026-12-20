@@ -6,6 +6,8 @@ millions of games is not.
 """
 import numpy as np
 
+from cribbage.scoring import score_hand
+
 # The canonical card order. Built here rather than imported from
 # cribbage.cards because that module shuffles - and this order must never
 # change. Every trained model depends on it: index 0 is A_of_S forever.
@@ -181,11 +183,54 @@ def encode_pegging_ranks(record, candidate):
     ])
 
 
+# Pegging for wins. What a point is worth depends on the score, and so does
+# what is about to be counted: pone needing 10 with 12 in hand has already
+# won unless the dealer pegs out first. The show points are my own four
+# cards and the cut, so nothing here is hidden information - but the rank
+# encoding alone cannot recover them, since it never says which of the cards
+# I have seen are the ones I kept.
+LADDER = 40             # beyond this, nobody gets there this round
+TARGET_SCORE = 121
+SCORE_FEATURE_SIZE = 3 * LADDER + 3
+PEGGING_WIN_FEATURE_SIZE = PEGGING_RANK_FEATURE_SIZE + SCORE_FEATURE_SIZE   # 304
+
+
+def ladder(n):
+    """n points needed -> that many ones. Each step is its own input because
+    win probability turns on exact distances, not a smooth function of them."""
+    vec = np.zeros(LADDER, dtype=np.float32)
+    vec[:max(0, n)] = 1.0
+    return vec
+
+
+def encode_score(mine, theirs, show):
+    need, they_need = TARGET_SCORE - mine, TARGET_SCORE - theirs
+    return np.concatenate([
+        ladder(need),
+        ladder(they_need),
+        ladder(need - show),        # still needed if I peg nothing more
+        np.array([need / TARGET_SCORE, they_need / TARGET_SCORE, show / 29],
+                 dtype=np.float32),
+    ])
+
+
+def encode_pegging_win(record, candidate):
+    """One pegging decision -> a 304-length vector: the suit-blind encoding,
+    then the score and what my hand will count."""
+    me = record["player"]
+    kept = record["my_hand"] + [c for who, c in record["history"] if who == me]
+    return np.concatenate([
+        encode_pegging_ranks(record, candidate),
+        encode_score(*record["scores"], score_hand(kept, record["cut"], False)),
+    ])
+
+
 # Input width -> encoder. A checkpoint records its first layer's width, so
 # this tells any saved pegging model which encoding it was trained on.
 PEGGING_ENCODERS = {
     PEGGING_FEATURE_SIZE: encode_pegging,
     PEGGING_RANK_FEATURE_SIZE: encode_pegging_ranks,
+    PEGGING_WIN_FEATURE_SIZE: encode_pegging_win,
 }
 
 # names for the command line

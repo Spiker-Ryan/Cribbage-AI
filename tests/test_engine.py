@@ -177,7 +177,7 @@ def test_bad_discards_raise():
 # Whole games, watched by a spy
 # ===============================================
 
-STATE_KEYS = {"player", "is_dealer", "my_hand", "cut", "count", "pile", "history"}
+STATE_KEYS = {"player", "is_dealer", "my_hand", "cut", "count", "pile", "history", "scores"}
 
 
 class Spy(RandomPlayer):
@@ -213,6 +213,7 @@ class Spy(RandomPlayer):
         assert set(state) == STATE_KEYS
         assert state["player"] == self.idx
         assert state["is_dealer"] == (g.dealer == self.idx)
+        assert state["scores"] == [g.scores[self.idx], g.scores[opp]]
 
         assert len(g.crib) == 4
         assert state["cut"] not in g.hands[0] + g.hands[1] + g.crib

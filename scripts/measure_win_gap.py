@@ -37,7 +37,7 @@ import torch
 
 from cribbage.batch import (KEEP, THROW, choose_discards, deal, play_deals,
                             play_rounds, split)
-from cribbage.players import load_model, load_pegging_model, pegging_checkpoint
+from cribbage.players import load_model, load_score_blind, pegging_checkpoint
 from cribbage.winprob import load_table, replay, running_totals
 from scripts.build_win_table import STARTS_PATH
 
@@ -54,7 +54,7 @@ def _init_worker(pegging_path, n_deals, per_zone):
     os.nice(10)         # minutes of every core: give way to whatever else is running
     starts = np.load(STARTS_PATH)
     lead = np.maximum(starts[:, 1], starts[:, 2])
-    _w.update(discard=load_model(), pegging=load_pegging_model(pegging_path),
+    _w.update(discard=load_model(), pegging=load_score_blind(pegging_path),
               table=load_table(), n_deals=n_deals, per_zone=per_zone,
               zones=[starts[(lead >= lo) & (lead < hi), 1:3] for lo, hi in ZONES])
 
@@ -271,7 +271,7 @@ def plays_per_deal(pool_models, n=20_000):
 
 def main():
     parser = argparse.ArgumentParser(description="Win probability lost by maximising points")
-    parser.add_argument('--pegging', default='current')
+    parser.add_argument('--pegging', default='v4_ranks_all')
     parser.add_argument('--seconds', type=float, default=60, help="spent on discards")
     parser.add_argument('--play-seconds', type=float, default=150,
                         help="spent on pegging, which varies far more")
@@ -289,7 +289,7 @@ def main():
 
     # each deal gives a player one discard, and half the pegging decisions
     per_deal = {'discard': 1.0,
-                'play': plays_per_deal((load_model(), load_pegging_model(path))) / 2}
+                'play': plays_per_deal((load_model(), load_score_blind(path))) / 2}
 
     with Pool(args.procs, initializer=_init_worker,
               initargs=(path, args.deals, args.per_zone)) as pool:

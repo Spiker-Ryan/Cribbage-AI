@@ -1,4 +1,4 @@
-"""Builds the win-probability table for the current agent, then checks it.
+"""Builds the win-probability table for a score-blind agent, then checks it.
 
 Simulates rounds with no finish line, works the table out backwards from
 121 (see cribbage/winprob.py), and compares it with whole games played on
@@ -16,7 +16,7 @@ import numpy as np
 import torch
 
 from cribbage.engine import CribbageGame
-from cribbage.players import (ROOT, NetPlayer, load_model, load_pegging_model,
+from cribbage.players import (ROOT, NetPlayer, load_model, load_score_blind,
                               pegging_checkpoint)
 from cribbage.winprob import TABLE_PATH, OpenRound, build_table, pack
 
@@ -29,7 +29,7 @@ _worker = {}
 def _init_worker(pegging_path):
     torch.set_num_threads(1)
     _worker['discard'] = load_model()
-    _worker['pegging'] = load_pegging_model(pegging_path)
+    _worker['pegging'] = load_score_blind(pegging_path)
 
 
 def _player():
@@ -108,7 +108,7 @@ def check(table, starts):
 
 def main():
     parser = argparse.ArgumentParser(description="Build the win-probability table")
-    parser.add_argument('--pegging', default='current')
+    parser.add_argument('--pegging', default='v4_ranks_all')
     parser.add_argument('--rounds', type=int, default=600_000)
     parser.add_argument('--games', type=int, default=60_000)
     parser.add_argument('--out', default=TABLE_PATH)

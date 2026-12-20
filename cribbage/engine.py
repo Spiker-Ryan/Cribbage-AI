@@ -141,6 +141,8 @@ class CribbageGame():
                 "count": self.running_count,
                 "pile": list(self.played_stack),
                 "history": [list(p) for p in self.round_history],
+                # on the board for both to see: mine, then theirs
+                "scores": [self.scores[turn], self.scores[1 - turn]],
             }
 
             card = self.players[turn].choose_play(list(legal), state)

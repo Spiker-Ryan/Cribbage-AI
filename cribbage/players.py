@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from ml.features import encode_split, PEGGING_ENCODERS
+from ml.features import encode_split, PEGGING_ENCODERS, PEGGING_WIN_FEATURE_SIZE
 from ml.models import DiscardCribNet, PeggingNet
 
 ROOT = '/Users/ryanwilliams/Coding/Cribbage AI'
@@ -50,6 +50,15 @@ def load_pegging_model(path=PEGGING_CHECKPOINT):
     model = PeggingNet(input_size=state['fc1.weight'].shape[1])
     model.load_state_dict(state)
     model.eval()
+    return model
+
+
+def load_score_blind(path):
+    """A pegging net for work that replays one round from many scores, which
+    only holds if the net would have played it the same way from each."""
+    model = load_pegging_model(path)
+    if model.fc1.in_features == PEGGING_WIN_FEATURE_SIZE:
+        raise ValueError(f"{path} reads the score; this needs a net that does not")
     return model
 
 

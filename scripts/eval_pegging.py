@@ -18,17 +18,24 @@ game, and a 29 hand is worth 29.
     python3 -m scripts.eval_pegging                  # current model vs random pegging
     python3 -m scripts.eval_pegging v3 v2            # any two policies
     python3 -m scripts.eval_pegging v3 v2 --deals 5000
+    python3 -m scripts.eval_pegging v3 v2 --engine   # one game at a time
+
+Games run in the batched simulator (cribbage/batch.py), which plays them
+exactly as the engine does. --engine uses the engine itself, as does any
+match with random pegging.
 
 A policy is 'random', 'current' (checkpoints/pegging_net.pt), a version
 tag like 'v2' (checkpoints/pegging_net_v2.pt), or a path to a checkpoint.
 """
 import argparse
 import math
+import os
 import random
 from multiprocessing import Pool
 
 import torch
 
+from cribbage.batch import play_match
 from cribbage.engine import CribbageGame, GameOver
 from cribbage.players import (NetPlayer, load_model, load_pegging_model,
                               pegging_checkpoint)
@@ -81,6 +88,7 @@ def _init_worker(path_a, path_b):
     # torch's thread pool costs more than it saves, and ten processes are
     # already using every core
     torch.set_num_threads(1)
+    os.nice(5)
     _models['discard'] = load_model()
     _models['a'] = load_pegging_model(path_a) if path_a else None
     _models['b'] = load_pegging_model(path_b) if path_b else None
@@ -105,6 +113,14 @@ def _play_pair(seed):
     return win / 2, margin / 2, peg_diff / 2
 
 
+def _play_batch(task):
+    """A block of deals in the batched simulator, same results as above."""
+    seed, n = task
+    r = play_match(_models['a'], _models['b'], _models['discard'], n,
+                   torch.Generator().manual_seed(seed))
+    return r.tolist()
+
+
 def mean_se(xs):
     n = len(xs)
     m = sum(xs) / n
@@ -112,18 +128,24 @@ def mean_se(xs):
     return m, math.sqrt(var / n)
 
 
-def match(name_a, name_b, n_deals, seed=0):
+def match(name_a, name_b, n_deals, seed=0, engine=False, procs=4):
     """A against B over n_deals duplicate pairs.
 
     Deal pairs are independent, so the standard errors come from the spread
     of per-pair results - the two games inside a pair are deliberately as
     correlated as possible and must not be counted as separate samples.
     """
-    seeds = [seed * 10_000_000 + i for i in range(n_deals)]
     paths = (pegging_checkpoint(name_a), pegging_checkpoint(name_b))
 
-    with Pool(initializer=_init_worker, initargs=paths) as pool:
-        results = pool.map(_play_pair, seeds, chunksize=50)
+    with Pool(procs, initializer=_init_worker, initargs=paths) as pool:
+        if engine or None in paths:
+            seeds = [seed * 10_000_000 + i for i in range(n_deals)]
+            results = pool.map(_play_pair, seeds, chunksize=50)
+        else:
+            blocks = [(seed * 1_000_000 + i, min(500, n_deals - start))
+                      for i, start in enumerate(range(0, n_deals, 500))]
+            results = [row for block in pool.map(_play_batch, blocks, chunksize=1)
+                       for row in block]
 
     wins, margins, pegs = zip(*results)
     return {
@@ -160,18 +182,21 @@ def main():
     parser.add_argument('b', nargs='?', default='random')
     parser.add_argument('--deals', type=int, default=NUM_DEALS)
     parser.add_argument('--seed', type=int, default=1)
+    parser.add_argument('--engine', action='store_true', help="play on the engine itself")
+    parser.add_argument('--procs', type=int, default=4)
     args = parser.parse_args()
 
     print(f"{args.deals:,} deals, each played twice with seats swapped")
     print("both sides discard with the Stage 1b model - only pegging differs\n")
 
-    report(args.a, args.b, match(args.a, args.b, args.deals, args.seed))
+    report(args.a, args.b, match(args.a, args.b, args.deals, args.seed,
+                                 args.engine, args.procs))
 
     # Harness check. A deterministic policy against itself over duplicate
     # deals must come out at exactly 50% and +0.00: both games of a pair
     # are the same game with the seat labels swapped. Anything else means
     # the two games were not dealt the same cards.
-    c = match(args.a, args.a, min(args.deals, 200), args.seed)
+    c = match(args.a, args.a, min(args.deals, 200), args.seed, args.engine, args.procs)
     ok = c["win_rate"][0] == 0.5 and c["margin"][0] == 0 and c["peg_diff"][0] == 0
     print(f"\nharness check ({args.a} vs itself): "
           f"{c['win_rate'][0]:.1%}, {c['margin'][0]:+.2f} - "
