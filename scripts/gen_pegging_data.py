@@ -72,8 +72,8 @@ class LoggingPlayer:
         self.hand = []          # my 4 kept cards, shrinking as I play
         self.thrown = []        # my 2 discards - I know these, opponent does not
 
-    def choose_discard(self, hand, is_dealer):
-        thrown = self.inner.choose_discard(hand, is_dealer)
+    def choose_discard(self, hand, is_dealer, scores=None):
+        thrown = self.inner.choose_discard(hand, is_dealer, scores)
         self.thrown = list(thrown)
         self.hand = [c for c in hand if c not in thrown]
         return thrown

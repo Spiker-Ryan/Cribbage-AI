@@ -1,5 +1,6 @@
-"""Pegging by simulation: imagine the hands the other player could hold, play
+"""Playing by simulation: imagine the hands the other player could hold, play
 every option out against all of them, and take the one that wins most often.
+Discards and pegging both work this way.
 
 It imagines players as well as hands. Simulating only opponents who play
 like its own net, it beat that net 56.2% of the time and did no better than
@@ -25,7 +26,7 @@ import torch
 from torch import nn
 
 from cribbage import scoring
-from cribbage.batch import choose_discards, outcomes, play_rounds, split
+from cribbage.batch import KEEP, THROW, choose_discards, outcomes, play_rounds, split
 from cribbage.players import NetPlayer, load_model, load_pegging_model, pegging_checkpoint
 from cribbage.winprob import load_table
 from ml.features import DECK
@@ -44,6 +45,10 @@ SURPRISE = 0.1
 # before it is played. A few dozen hands leave real noise in every estimate,
 # and the net's pick is right more often than not. (pilot/search_tune.py)
 CAUTION = 0.5
+# Discards: all 15 splits meet FIRST deals, and the FINALISTS that win most
+# meet SECOND more. (pilot/discard_tune.py)
+FIRST, FINALISTS, SECOND = 64, 5, 192
+THROW_CAUTION = 0.5
 
 
 @lru_cache
@@ -56,14 +61,16 @@ class Search(nn.Module):
     PeggingNet anywhere in cribbage.batch, which calls improve()."""
 
     def __init__(self, net, discard_model, table=None, hands=HANDS, floor=0, generator=None,
-                 caution=CAUTION, others=None):
-        """Simulates once either player has floor points; the net alone
-        plays before that."""
+                 caution=CAUTION, others=None, pegs=True, throws=True,
+                 deals=(FIRST, FINALISTS, SECOND), throw_caution=THROW_CAUTION):
+        """Simulates once either player has floor points; the nets alone
+        play before that. pegs and throws turn each half off."""
         super().__init__()
         self.net, self.fc1, self.discard = net, net.fc1, discard_model
         self.table = torch.from_numpy(load_table()).float() if table is None else table
         self.hands, self.floor, self.generator = hands, floor, generator
-        self.caution = caution
+        self.caution, self.throw_caution = caution, throw_caution
+        self.pegs, self.throws, self.deals = pegs, throws, deals
         self.nets = [net, *(load_others() if others is None else others)]
         self.asked = self.answered = self.changed = 0
 
@@ -74,6 +81,8 @@ class Search(nn.Module):
     def improve(self, slot, running, **seen):
         """The slot the net would play -> the slot to play."""
         slot = slot.clone()
+        if not self.pegs:
+            return slot
         seen.pop("before", None)
         for r in (running.amax(1) >= self.floor).nonzero().squeeze(1).split(150):
             if len(r):
@@ -210,6 +219,71 @@ class Search(nn.Module):
         return out
 
 
+    @torch.no_grad()
+    def improve_discard(self, choice, hands, is_dealer, scores):
+        """The split the discard net would make of each six cards -> the one
+        to make. Splits index batch.KEEP; scores are the dealer's, then
+        pone's."""
+        choice = choice.clone()
+        if self.throws:
+            for r in (scores.amax(1) >= self.floor).nonzero().squeeze(1).split(40):
+                if len(r):
+                    choice[r] = self.think_discard(choice[r], hands[r], is_dealer[r], scores[r])
+        return choice
+
+    def deal_around(self, hands, is_dealer, n):
+        """n deals each: what the opponent keeps and throws, the cut, and
+        which net they are."""
+        i = torch.arange(len(hands)).repeat_interleave(n)
+        key = torch.rand(len(i), 52, generator=self.generator)
+        key.scatter_(1, hands[i], 9.0)                  # mine are not in the deck
+        drawn = key.topk(7, largest=False).indices      # smallest first, so in random order
+        theirs = drawn[:, :6]
+        theirs4, theirs2 = split(theirs, choose_discards(theirs, ~is_dealer[i], self.discard))
+        net = torch.randint(len(self.nets), (len(i),), generator=self.generator)
+        return tuple(x.view(len(hands), n, *x.shape[1:]) for x in (theirs4, theirs2, drawn[:, 6], net))
+
+    def discard_wins(self, hands, is_dealer, scores, splits, world):
+        """(N, options, n) chance of winning after making each of splits
+        (N, options), every one meeting the same n deals."""
+        theirs4, theirs2, cut, net = world
+        (N, M), n = splits.shape, cut.shape[1]
+        d = torch.arange(N)[:, None, None].expand(N, M, n).reshape(-1)
+        w = torch.arange(n).expand(N, M, n).reshape(-1)
+        s = splits[:, :, None].expand(N, M, n).reshape(-1)
+        me = (~is_dealer).long()[d]
+        both, throws = self.seat(me, hands[d].gather(1, KEEP[s]), hands[d].gather(1, THROW[s]),
+                                 theirs4[d, w], theirs2[d, w])
+        who = torch.zeros(len(d), 2, dtype=torch.long)
+        who[torch.arange(len(d)), 1 - me] = net[d, w]
+        awards, _ = play_rounds(both, throws, cut[d, w], self.nets, scores=scores[d], who_plays=who)
+        win = outcomes(awards[:, None], torch.zeros_like(d), me, scores[d], self.table)[0]
+        return win.view(N, M, n)
+
+    def rate_discards(self, choice, hands, is_dealer, scores):
+        """The finalists (N, finalists + 1), the net's split first; how much
+        likelier each is to win the game than that one; and the standard
+        error of that."""
+        first, finalists, second = self.deals
+        N = len(hands)
+        every = torch.arange(15).expand(N, 15)
+        early = self.discard_wins(hands, is_dealer, scores, every,
+                                  self.deal_around(hands, is_dealer, first))
+        # the net's own split always goes through, in front
+        rating = early.mean(2).scatter(1, choice[:, None], torch.inf)
+        final = rating.topk(finalists + 1, dim=1).indices
+        late = self.discard_wins(hands, is_dealer, scores, final,
+                                 self.deal_around(hands, is_dealer, second))
+        win = torch.cat([early.gather(1, final[:, :, None].expand(-1, -1, first)), late], 2)
+        edge = win - win[:, :1]
+        return final, edge.mean(2), edge.std(2) / win.shape[2] ** 0.5
+
+    def think_discard(self, choice, hands, is_dealer, scores):
+        final, edge, error = self.rate_discards(choice, hands, is_dealer, scores)
+        better, best = (edge - self.throw_caution * error).max(1)
+        return torch.where(better > 1e-6, final.gather(1, best[:, None])[:, 0], choice)
+
+
 def pegged_so_far(history, count, cut, dealer):
     """Points each player has taken since the deal, from what is on the
     table. history is [player, card] pairs, count the count now."""
@@ -235,16 +309,28 @@ def pegged_so_far(history, count, cut, dealer):
 
 
 class SearchPlayer(NetPlayer):
-    """NetPlayer that simulates each pegging choice before making it."""
+    """NetPlayer that simulates each choice before making it."""
 
     def __init__(self, model=None, pegging_model=None, hands=HANDS, floor=0, seed=None,
-                 others=None):
+                 others=None, **kwargs):
         model = load_model() if model is None else model
         net = load_pegging_model() if pegging_model is None else pegging_model
         super().__init__(model, net)
         generator = None if seed is None else torch.Generator().manual_seed(seed)
         self.search = Search(net, model, hands=hands, floor=floor, generator=generator,
-                             others=others)
+                             others=others, **kwargs)
+
+    def choose_discard(self, hand, is_dealer, scores=None):
+        thrown = super().choose_discard(hand, is_dealer, scores)
+        if scores is not None:
+            net = next(s for s, pair in enumerate(THROW.tolist())
+                       if {hand[c] for c in pair} == set(thrown))
+            split_ = self.search.improve_discard(
+                torch.tensor([net]), torch.tensor([[DECK.index(c) for c in hand]]),
+                torch.tensor([is_dealer]), torch.tensor([scores if is_dealer else scores[::-1]]))
+            thrown = [hand[c] for c in THROW[int(split_)].tolist()]
+            self.thrown = list(thrown)
+        return thrown
 
     def choose_play(self, legal, state):
         card = super().choose_play(legal, state)

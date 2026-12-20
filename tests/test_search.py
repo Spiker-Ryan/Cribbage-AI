@@ -135,3 +135,50 @@ def test_plays_whole_games_against_anyone():
         game = CribbageGame(player, other, rng=random.Random(2))
         assert game.play_game() in (0, 1)
         assert player.search.answered / player.search.asked > 0.95
+
+
+def test_discards_meet_whole_fair_deals():
+    """No card twice, the opponent's six split as their net would, and the
+    cut as likely to be any card I cannot see."""
+    search = Search(NET, DISCARD, generator=torch.Generator().manual_seed(0))
+    hands = torch.tensor([[0, 1, 2, 3, 4, 5], [8, 21, 34, 47, 12, 25]])
+    theirs4, theirs2, cut, net = search.deal_around(hands, torch.tensor([True, False]), 4000)
+    for j in range(2):
+        everything = torch.cat([hands[j].expand(4000, 6), theirs4[j], theirs2[j], cut[j][:, None]], 1)
+        assert (everything.sort(1).values.diff(dim=1) > 0).all()
+        counts = torch.bincount(cut[j], minlength=52).float()
+        assert (counts[hands[j]] == 0).all()
+        assert counts.max() < 2 * 4000 / 46
+    assert len(net.unique()) == len(search.nets)
+
+
+def test_keeps_the_hand_that_wins_at_once():
+    """Pone needs 12. Holding 5 5 10 J is 12 or more before the dealer gets to
+    count, whatever is cut; the net alone is not asked to care."""
+    player = SearchPlayer(DISCARD, NET, seed=0)
+    hand = ['5_of_S', '5_of_H', '10_of_D', 'J_of_C', 'A_of_S', '9_of_D']
+    thrown = player.choose_discard(hand, False, [109, 119])
+    assert set(thrown) == {'A_of_S', '9_of_D'} and set(player.thrown) == set(thrown)
+
+
+def test_simulated_discards_are_priced_like_real_rounds():
+    """The chance of winning a split is credited with, against the same
+    deals scored by hand: whole rounds from the simulator, priced by replay."""
+    from cribbage.batch import KEEP, THROW
+    from cribbage.winprob import load_table, replay, running_totals
+    net = load_pegging_model(pegging_checkpoint('v4_ranks_all'))
+    search = Search(net, DISCARD, generator=torch.Generator().manual_seed(1), others=[])
+    hands = torch.tensor([[4, 17, 9, 23, 37, 44]])
+    for deals in (True, False):
+        world = search.deal_around(hands, torch.tensor([deals]), 50)
+        splits = torch.tensor([[0, 7, 14]])
+        got = search.discard_wins(hands, torch.tensor([deals]), torch.tensor([[95, 102]]),
+                                  splits, world)
+        for j, s in enumerate(splits[0].tolist()):
+            mine = hands[0, KEEP[s]].expand(50, 4), hands[0, THROW[s]].expand(50, 2)
+            theirs = world[0][0], world[1][0]
+            sides = (mine, theirs) if deals else (theirs, mine)
+            awards, _ = play_rounds(torch.stack([x[0] for x in sides], 1),
+                                    torch.stack([x[1] for x in sides], 1), world[2][0], net)
+            dealer = torch.from_numpy(replay(running_totals(awards.numpy()), 95, 102, load_table()))
+            assert torch.allclose(got[0, j], (dealer if deals else 1 - dealer).float(), atol=1e-5)

@@ -317,7 +317,7 @@ def play_rounds(kept, thrown, cut, model, forced=None, check_seat=None, plays=8,
 
 
 def outcomes(awards, before, seat, start, table):
-    """For (N, 4) options from (N, 2) scores at the deal, dealer's first:
+    """For (N, options) from (N, 2) scores at the deal, dealer's first:
     my chance of winning and my point differential, the score when I had to
     choose (mine, theirs), and whether the game was still going by then."""
     points = awards.long()
@@ -334,7 +334,7 @@ def outcomes(awards, before, seat, start, table):
 
     # every option shares what came before the choice, so read it off any
     # real one - unused slots are all zeros, hence the max
-    at = (before - 1).clamp(min=0)[:, None, None].expand(-1, 4, 1)
+    at = (before - 1).clamp(min=0)[:, None, None].expand(-1, awards.shape[1], 1)
     sofar = lambda t: t.gather(2, at)[..., 0].amax(1) * (before > 0)
     now = torch.stack([start[:, 0] + sofar(dealer), start[:, 1] + sofar(pone)], 1)
     live = (now < TARGET_SCORE).all(1)
@@ -357,8 +357,17 @@ def play_deals(hands, cut, discard_model, pegging_model, **kwargs):
     else goes to play_rounds."""
     n = len(cut)
     dealing = torch.tensor([True, False]).repeat(n)
-    choice = choose_discards(hands.reshape(-1, 6), dealing, discard_model)
-    kept, thrown = split(hands.reshape(-1, 6), choice)
+    six = hands.reshape(-1, 6)
+    choice = choose_discards(six, dealing, discard_model)
+    models = pegging_model if isinstance(pegging_model, (list, tuple)) else [pegging_model]
+    who = kwargs.get("who_plays")
+    for m, player in enumerate(models):
+        if hasattr(player, "improve_discard"):
+            # shown its own six cards, who deals and the score
+            r = torch.arange(2 * n) if who is None else (who.reshape(-1) == m).nonzero().squeeze(1)
+            choice[r] = player.improve_discard(choice[r], six[r], dealing[r],
+                                               kwargs["scores"][r // 2])
+    kept, thrown = split(six, choice)
     kept, thrown = kept.view(n, 2, 4), thrown.view(n, 2, 2)
     awards, log = play_rounds(kept, thrown, cut, pegging_model, **kwargs)
     return awards, dict(log, kept=kept, thrown=thrown)

@@ -28,6 +28,8 @@ A policy is 'random', 'current' (checkpoints/pegging_net.pt), a version
 tag like 'v2' (checkpoints/pegging_net_v2.pt), or a path to a checkpoint.
 'search' is the current net simulating each choice (cribbage/search.py),
 'search90' does so only once someone has 90, and 'search:v3' uses v3.
+It simulates discards too; 'searchpeg' and 'searchthrow' do half each.
+Everyone else discards with the Stage 1b model.
 """
 import argparse
 import math
@@ -88,12 +90,13 @@ _models = {}
 
 
 def policy(name):
-    """A policy name -> (checkpoint or None, score to simulate from or None)."""
-    searching = re.fullmatch(r'search(\d*)(?::(.+))?', name)
+    """A policy name -> (checkpoint or None, settings for Search or None)."""
+    searching = re.fullmatch(r'search(peg|throw)?(\d*)(?::(.+))?', name)
     if not searching:
         return pegging_checkpoint(name), None
-    floor, net = searching.groups()
-    return pegging_checkpoint(net or 'current'), int(floor or 0)
+    half, floor, net = searching.groups()
+    return (pegging_checkpoint(net or 'current'),
+            dict(floor=int(floor or 0), pegs=half != 'throw', throws=half != 'peg'))
 
 
 def _init_worker(*policies):
@@ -103,14 +106,15 @@ def _init_worker(*policies):
     torch.set_num_threads(1)
     os.nice(5)
     _models['discard'] = load_model()
-    for side, (path, floor) in zip('ab', policies):
+    for side, (path, settings) in zip('ab', policies):
         net = load_pegging_model(path) if path else None
-        _models[side] = net if floor is None else Search(net, _models['discard'], floor=floor)
+        _models[side] = net if settings is None else Search(net, _models['discard'], **settings)
 
 
 def _player(model, seed):
     if isinstance(model, Search):
-        return SearchPlayer(_models['discard'], model.net, floor=model.floor, seed=seed)
+        return SearchPlayer(_models['discard'], model.net, floor=model.floor, seed=seed,
+                            pegs=model.pegs, throws=model.throws)
     return NetPlayer(_models['discard'], model)
 
 
@@ -160,7 +164,7 @@ def match(name_a, name_b, n_deals, seed=0, engine=False, procs=4):
     """
     policies = policy(name_a), policy(name_b)
     # simulating takes a few hundred times longer
-    size = 500 if all(floor is None for _, floor in policies) else 100
+    size = 500 if all(settings is None for _, settings in policies) else 100
 
     with Pool(procs, initializer=_init_worker, initargs=policies) as pool:
         if engine or None in [path for path, _ in policies]:
@@ -212,7 +216,9 @@ def main():
     args = parser.parse_args()
 
     print(f"{args.deals:,} deals, each played twice with seats swapped")
-    print("both sides discard with the Stage 1b model - only pegging differs\n")
+    halves = [(settings or {}).get('throws', False) for _, settings in map(policy, (args.a, args.b))]
+    print("simulated discards: " + ", ".join(
+        f"{name} {'yes' if on else 'no'}" for name, on in zip((args.a, args.b), halves)) + "\n")
 
     report(args.a, args.b, match(args.a, args.b, args.deals, args.seed,
                                  args.engine, args.procs))

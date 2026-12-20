@@ -33,7 +33,7 @@ def raises(exc, fn):
 class FirstLegal:
     """Plays its cards in the order it holds them. Makes rounds scriptable."""
 
-    def choose_discard(self, hand, is_dealer):
+    def choose_discard(self, hand, is_dealer, scores=None):
         return hand[:2]
 
     def choose_play(self, legal, state):
@@ -162,7 +162,7 @@ def test_bad_discards_raise():
         def __init__(self, throw):
             self.throw = throw
 
-        def choose_discard(self, hand, is_dealer):
+        def choose_discard(self, hand, is_dealer, scores=None):
             return self.throw(hand)
 
     for throw in (lambda h: h[:3],              # three cards
@@ -194,11 +194,12 @@ class Spy(RandomPlayer):
         self.game = None
         self.played = []
 
-    def choose_discard(self, hand, is_dealer):
+    def choose_discard(self, hand, is_dealer, scores=None):
         g = self.game
         self.played = []        # a new round
         assert len(hand) == 6
         assert is_dealer == (g.dealer == self.idx)
+        assert scores == [g.scores[self.idx], g.scores[1 - self.idx]]
         assert sorted(hand) == sorted(g.hands[self.idx])
         # nobody holds a card twice, and nobody holds the other's
         assert len(set(g.hands[0]) | set(g.hands[1])) == len(g.hands[0]) + len(g.hands[1])

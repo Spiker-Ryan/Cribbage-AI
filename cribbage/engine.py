@@ -66,7 +66,8 @@ class CribbageGame():
             hand = self.hands[idx]
             # hand out a copy - a player that mutates what it is given would
             # silently corrupt the game rather than failing loudly
-            thrown = self.players[idx].choose_discard(list(hand), idx == self.dealer)
+            thrown = self.players[idx].choose_discard(
+                list(hand), idx == self.dealer, [self.scores[idx], self.scores[1 - idx]])
 
             if len(thrown) != 2:
                 raise ValueError(f"player {idx} discarded {len(thrown)} cards, expected 2")

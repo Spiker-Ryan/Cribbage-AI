@@ -220,6 +220,44 @@ Win rate over 2,000 duplicate deals each, next to what the net does alone
 > of win rate against them, about ± 0.6 each. They are still relatives of
 > the nets it imagines. How it does against people is not measured.
 
+*Simulated discards.* The discard net is all but perfect at points (above),
+but blind to the score and to the pegging to come. Now all 15 splits meet
+the same 64 imagined deals - their hand, the cut, one of the four nets - and
+the five that win most meet 192 more. Players are shown the score when they
+discard, which they were not before. Until here both sides always discarded
+alike, so every win rate above is pegging alone.
+
+| opponent       | net alone | + simulated discards | + simulated pegging | **both**         |
+|----------------|----------:|---------------------:|--------------------:|-----------------:|
+| v5_points      | 50.0%     | 51.6% ± 0.4%         | 54.2% ± 0.4%        | **55.8% ± 0.5%** |
+| v3 *           | 54.9%     | 55.9% ± 0.5%         | 56.2% ± 0.5%        | **57.2% ± 0.5%** |
+| v4_selfplay *  | 54.3%     | 55.7% ± 0.5%         | 56.3% ± 0.5%        | **57.3% ± 0.5%** |
+
+> Discards add 1.0 to 1.6 points of win rate, alone or on top of simulated
+> pegging - about the 1.4% estimated beforehand. Alone they cost hand points
+> and win them back pegging: +0.75 pegging points a game against v5_points,
+> +0.21 overall. Both halves aim at the same thing, the chance of winning,
+> but a discard is judged by playing the round out with the nets, not with
+> the simulated pegging that will really follow.
+>
+> Per 2,000-deal match the simulating player takes about 20 minutes on 3
+> cores. Against a person it takes about half a second a pegging move and
+> under a tenth of a second a discard.
+
+*How it pegs* (`pilot/style.py`). On the same 3,000 deals and seats against
+v4_selfplay, per deal:
+
+|                   | v1   | v5_points | simulating |
+|-------------------|-----:|----------:|-----------:|
+| points pegged     | 2.67 | 2.82      | 2.79       |
+| points given up   | 2.87 | 2.57      | 2.54       |
+| leads from a pair, when it can | 41% | 75% | 73% |
+| leads a 5, when it can         | 0%  | 0%  | 2%  |
+
+> Two thirds of the gain since v1 is defence: fewer runs, pairs and fifteens
+> handed over. The simulating player pegs no more points than v5_points and
+> still wins more: its edge is in which points it goes after, not how many.
+
 **2 - opponent model** (not built). Predict the opponent's hidden cards.
 The pegging net's `give` column is consistently its weaker one, and that is
 exactly the quantity that depends on cards it cannot see.
@@ -263,7 +301,10 @@ that cannot see the score. Both scripts use v4_ranks_all and refuse one that can
     python3 -m pilot.search_match 90 5000       # ~3 min: simulate from 90 up
     python3 -m pilot.search_match 0 2000        # ~9 min: simulate every choice
 
-    python3 -m scripts.eval_pegging search v3 --deals 2000      # ~10 min: the simulating player
+    python3 -m scripts.eval_pegging search v3 --deals 2000      # ~20 min: the simulating player
+    python3 -m scripts.eval_pegging searchthrow v3              # discards only ('searchpeg': pegging)
+    python3 -m pilot.discard_tune 1500          # ~5 min: deals per discard, and caution
+    python3 -m pilot.style 3000                 # ~1 min: where pegging points come from
 
 Plain `python3 path/to/script.py` will not work - Python puts the script's
 own directory on the import path, not the project root.

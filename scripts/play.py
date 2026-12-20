@@ -37,8 +37,9 @@ def read_cards(prompt, options, n):
 
 
 class Human:
-    def choose_discard(self, hand, is_dealer):
-        print(f"\n{'Your' if is_dealer else 'Their'} deal and crib.   Your hand:  {show(hand)}")
+    def choose_discard(self, hand, is_dealer, scores):
+        print(f"\nYou {scores[0]}, them {scores[1]}.   "
+              f"{'Your' if is_dealer else 'Their'} deal and crib.   Your hand:  {show(hand)}")
         return read_cards("  throw two: ", hand, 2)
 
     def choose_play(self, legal, state):

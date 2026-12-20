@@ -3,7 +3,8 @@
 Anything with choose_discard() and choose_play() is a player. The engine
 never cares which is which.
 
-    choose_discard(hand, is_dealer) -> the 2 cards to throw to the crib
+    choose_discard(hand, is_dealer, scores) -> the 2 cards to throw to the
+                                               crib. scores is mine, theirs
     choose_play(legal, state)       -> one card from legal
 
 `state` carries only what the acting player may legally see: their own
@@ -28,7 +29,7 @@ PEGGING_CHECKPOINT = f'{ROOT}/checkpoints/pegging_net.pt'
 class RandomPlayer:
     """Uniform random. The baseline every other player has to beat."""
 
-    def choose_discard(self, hand, is_dealer):
+    def choose_discard(self, hand, is_dealer, scores=None):
         return random.sample(hand, 2)
 
     def choose_play(self, legal, state):
@@ -129,7 +130,7 @@ class NetPlayer:
 
         return legal[int(np.argmax(values))]
 
-    def choose_discard(self, hand, is_dealer):
+    def choose_discard(self, hand, is_dealer, scores=None):
         splits = [(list(kept), [c for c in hand if c not in kept])
                   for kept in itertools.combinations(hand, 4)]
 
