@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from ml.features import encode_split, encode_pegging
+from ml.features import encode_split, PEGGING_ENCODERS
 from ml.models import DiscardCribNet, PeggingNet
 
 ROOT = '/Users/ryanwilliams/Coding/Cribbage AI'
@@ -43,8 +43,12 @@ def load_model(path=CHECKPOINT):
 
 
 def load_pegging_model(path=PEGGING_CHECKPOINT):
-    model = PeggingNet()
-    model.load_state_dict(torch.load(path))
+    """Builds the net to fit the checkpoint. Its first layer's width says
+    which encoding it was trained on, so old card-encoded checkpoints and
+    suit-blind ones load the same way."""
+    state = torch.load(path)
+    model = PeggingNet(input_size=state['fc1.weight'].shape[1])
+    model.load_state_dict(state)
     model.eval()
     return model
 
@@ -83,6 +87,9 @@ class NetPlayer:
     def __init__(self, model=None, pegging_model=None, epsilon=0.0):
         self.model = load_model() if model is None else model
         self.pegging_model = pegging_model
+        # the encoding the pegging model was trained on, read off its width
+        if pegging_model is not None:
+            self.encode = PEGGING_ENCODERS[pegging_model.fc1.in_features]
         self.epsilon = epsilon
         self.thrown = []            # my own discards - I saw them, they did not
 
@@ -100,12 +107,12 @@ class NetPlayer:
         if self.pegging_model is None or random.random() < self.epsilon:
             return random.choice(legal)
 
-        # encode_pegging wants the two cards I threw as part of what I have
+        # the encoders want the two cards I threw as part of what I have
         # seen; the engine cannot supply those without leaking them to the
         # other player, so I remember them myself
         record = dict(state, my_thrown=self.thrown)
 
-        batch = np.array([encode_pegging(record, c) for c in legal],
+        batch = np.array([self.encode(record, c) for c in legal],
                          dtype=np.float32)
         with torch.no_grad():
             out = self.pegging_model(torch.from_numpy(batch))

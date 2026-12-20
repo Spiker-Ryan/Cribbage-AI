@@ -5,6 +5,7 @@
 
     python3 -m ml.train pegging --data data/raw/pegging_pool_v3.jsonl \
                                 --out checkpoints/pegging_net_v4.pt
+    python3 -m ml.train pegging --features ranks ...    # suit-blind inputs
 """
 import argparse
 import csv
@@ -14,14 +15,15 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from ml.features import encode_split, encode_pegging, PEGGING_FEATURE_SIZE
+from ml.features import encode_split, PEGGING_ENCODERS, PEGGING_FEATURE_SETS
 from ml.models import DiscardCribNet, PeggingNet
 
 ROOT = "/Users/ryanwilliams/Coding/Cribbage AI"
 
-# Pegging rows are 610 floats each, so the full 7.4M would be 18 GB before
-# counting the peak during conversion. Cap it, and raise the cap only if
-# validation loss is still falling when training runs out of data.
+# Card-encoded pegging rows are 610 floats each, so 10M of them would be
+# 24 GB. Cap it, and raise the cap only if validation loss is still falling
+# when training runs out of data. Suit-blind rows are 181 floats, small
+# enough that a whole 10M-decision file fits in 8 GB.
 MAX_PEGGING_ROWS = 5_000_000
 
 
@@ -41,14 +43,16 @@ def load_discard():
 
 
 def load_pegging(path=f"{ROOT}/data/raw/pegging_decisions.jsonl",
-                 max_rows=MAX_PEGGING_ROWS):
+                 features="cards", max_rows=MAX_PEGGING_ROWS):
     """Preallocated, so peak memory is the array itself and nothing more.
 
     Appending to a list and calling np.array() at the end holds both at
     once - roughly double the memory, at this size the difference between
     working and thrashing.
     """
-    X = np.zeros((max_rows, PEGGING_FEATURE_SIZE), dtype=np.float32)
+    size = PEGGING_FEATURE_SETS[features]
+    encode = PEGGING_ENCODERS[size]
+    X = np.zeros((max_rows, size), dtype=np.float32)
     y = np.zeros((max_rows, 2), dtype=np.float32)
 
     n = 0
@@ -57,7 +61,7 @@ def load_pegging(path=f"{ROOT}/data/raw/pegging_decisions.jsonl",
             if n == max_rows:
                 break
             record = json.loads(line)
-            X[n] = encode_pegging(record, record["action"])
+            X[n] = encode(record, record["action"])
             y[n] = (record["gain"], record["give"])
             n += 1
 
@@ -144,6 +148,10 @@ def main():
     parser.add_argument("--data", help="pegging data (default: data/raw/pegging_decisions.jsonl)")
     parser.add_argument("--out", help="checkpoint to write (default: checkpoints/pegging_net.pt)")
     parser.add_argument("--epochs", type=int, default=15)
+    parser.add_argument("--features", choices=("cards", "ranks"), default="cards",
+                        help="pegging input encoding (default: cards)")
+    parser.add_argument("--max-rows", type=int, default=MAX_PEGGING_ROWS,
+                        help="pegging rows to load (default: %(default)s)")
     args = parser.parse_args()
     which = args.which
 
@@ -158,9 +166,9 @@ def main():
         data = args.data or f"{ROOT}/data/raw/pegging_decisions.jsonl"
         out = args.out or f"{ROOT}/checkpoints/pegging_net.pt"
         print(f"loading pegging decisions from {data}...")
-        X, y = load_pegging(data)
-        print(f"encoded {len(X):,} decisions")
-        run(PeggingNet(), X, y,
+        X, y = load_pegging(data, args.features, args.max_rows)
+        print(f"encoded {len(X):,} decisions as {args.features}")
+        run(PeggingNet(input_size=X.shape[1]), X, y,
             col_names=("gain", "give"),
             checkpoint=out,
             num_epochs=args.epochs)

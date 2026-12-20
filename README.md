@@ -72,13 +72,37 @@ Pegging points per game, row against column (±0.07):
 > Drawing each seat's policy from {v1, v2, v3} instead labels decisions by
 > what they are worth against the whole population. That model beats every
 > earlier version, is the best of all against random and v1, and edges the
-> self-play v4 head to head (+0.13 ± 0.06). It is the default now
-> (`pegging_net.pt`).
+> self-play v4 head to head (+0.13 ± 0.06).
 
 Gains are shrinking - v3 over v2 by 1.47, the pool v4 over v3 by 0.61 - and
 "consecutive versions draw" is the wrong stopping rule when a version can
 beat its predecessor while getting worse against the rest. The test is
 whether it beats every earlier version.
+
+**Suit-blind pegging inputs.** No pegging rule looks at suit, but the
+610-wide card encoding made the net learn that separately for each suit:
+the pool v4 valued two cards of the same rank - identical plays - 0.11
+points apart on average and up to 1.95, against 0.67 between different
+ranks. Encoding each card by rank alone (181 inputs), on the same data:
+
+| v4 ranks vs  | v4 pool |    v3 |    v1 | random |
+|--------------|--------:|------:|------:|-------:|
+| win rate     |   51.5% | 53.1% | 55.4% |  70.7% |
+| pegging diff |   +0.77 | +1.43 | +2.74 | +10.43 |
+
+> Same data and network, only the encoding changed, and it gained more
+> than the whole v3 -> pool v4 generation did (+0.77 against +0.61). It
+> stopped overfitting too: validation loss was still falling at epoch 15,
+> where the card-encoded nets peaked at 7. The smaller rows also fit the
+> whole 10.6M-decision file in memory, and training on all of it adds a
+> little more - 52.3% against the pool v4, +0.16 ± 0.05 pegging points
+> over the 5M-row version (its win-rate edge, 50.5% ± 0.3, is not yet
+> significant). That model, `v4_ranks_all`, is the default now
+> (`pegging_net.pt`).
+>
+> Every gain so far has converted to wins at roughly 2 points of win rate
+> per pegging point per game - but all of these models maximise points,
+> and none can see the score.
 
 **2 - opponent model** (not built). Predict the opponent's hidden cards.
 The pegging net's `give` column is consistently its weaker one, and that is
@@ -100,9 +124,10 @@ Everything runs as a module from the project root:
 Stage 4 names everything by version, so each generation's data and weights
 survive the next:
 
-    python3 -m scripts.gen_pegging_data --pool v1,v2,v3,v4_pool --out data/raw/pegging_pool_v4.jsonl
-    python3 -m ml.train pegging --data data/raw/pegging_pool_v4.jsonl --out checkpoints/pegging_net_v5.pt
-    python3 -m scripts.eval_pegging v5 v4_pool  # head to head, duplicate deals
+    python3 -m scripts.gen_pegging_data --pool v1,v2,v3,v4_pool,v4_ranks_all --out data/raw/pegging_pool_v4.jsonl
+    python3 -m ml.train pegging --features ranks --max-rows 11000000 \
+        --data data/raw/pegging_pool_v4.jsonl --out checkpoints/pegging_net_v5.pt
+    python3 -m scripts.eval_pegging v5 v4_ranks_all     # head to head, duplicate deals
 
 Plain `python3 path/to/script.py` will not work - Python puts the script's
 own directory on the import path, not the project root.

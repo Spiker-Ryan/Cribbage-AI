@@ -143,12 +143,15 @@ def report(name_a, name_b, r):
     print(f"  final margin  {m:+6.2f}  ± {m_se:.2f}  points per game")
     print(f"  pegging diff  {p:+6.2f}  ± {p_se:.2f}  pegging points per game")
 
-    # two standard errors is roughly a 95% interval
-    if abs(p) < 2 * p_se:
-        print("  -> no detectable difference in pegging")
-    else:
-        better = name_a if p > 0 else name_b
-        print(f"  -> {better} pegs better")
+    # Two standard errors is roughly a 95% interval. Wins are the goal;
+    # pegging points are reported too because they are far less noisy, so
+    # a real edge shows there first.
+    def verdict(diff, se, what):
+        if abs(diff) < 2 * se:
+            return f"no detectable difference in {what}"
+        return f"{name_a if diff > 0 else name_b} ahead on {what}"
+
+    print(f"  -> {verdict(w - 0.5, w_se, 'wins')}; {verdict(p, p_se, 'pegging')}")
 
 
 def main():
