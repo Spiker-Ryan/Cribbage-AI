@@ -107,10 +107,10 @@ button { font: inherit; color: inherit; }
 .tools { margin-left: auto; display: flex; gap: 2px; }
 
 /* the two pages: the table, and the project */
-.views { display: flex; gap: 2px; padding: 3px; margin-left: 20px; border-radius: 13px; background: rgba(0, 0, 0, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
-.view-tab { display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; border-radius: 10px; font-size: 14.5px; font-weight: 600; color: var(--text-2); text-decoration: none; transition: background var(--fast) var(--ease), color var(--fast) var(--ease); }
-.view-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
-.view-tab[aria-current="page"] { background: #fff; color: var(--brass-ink); }
+.views { display: flex; gap: 2px; margin-left: 14px; }
+.view-tab { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 14px; font: 600 15px/1 var(--sans); color: var(--text); text-decoration: none; text-underline-offset: 7px; text-decoration-thickness: 2px; transition: background var(--fast) var(--ease); }
+.view-tab:hover { background: rgba(255, 255, 255, 0.12); }
+.view-tab[aria-current="page"] { text-decoration-line: underline; text-decoration-color: var(--brass-hi); }
 
 .about { max-width: 1120px; margin: 0 auto; padding: 22px 28px 44px; display: grid; gap: 30px; outline: none; }
 .about-hero { border-radius: 30px; padding: 42px 44px 40px; display: grid; gap: 16px 56px;
@@ -590,8 +590,8 @@ dialog[open] { animation: rise var(--mid) var(--ease); }
   .brand .tag { display: none; }
   .tools .btn { padding: 0 12px; }
   .top { flex-wrap: wrap; row-gap: 6px; }
-  .views { order: 3; flex-basis: 100%; margin: 0 0 2px; }
-  .view-tab { flex: 1; justify-content: center; }
+  .views { order: 3; flex-basis: 100%; margin: 0 0 0 -4px; }
+  .view-tab { min-height: 40px; padding: 0 12px; }
   .about { padding: 14px 12px 28px; gap: 24px; }
   .about-hero { padding: 26px 20px 24px; border-radius: 24px; }
   .lede { font-size: 16.5px; }
