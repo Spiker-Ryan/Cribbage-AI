@@ -69,7 +69,7 @@ function render() {
   // the record holds both hands, so it waits for the end of the game
   const save = $('download');
   save.disabled = !game.over;
-  save.title = game.over ? 'Save this game as a file' : 'You can save the game once it is over: the file holds both hands.';
+  save.title = game.over ? 'Save the game as a file' : 'Available when the game ends';
 }
 
 const revealed = () => game.over || ['show', 'done'].includes(game.phase);
@@ -128,7 +128,7 @@ function renderCountCard() {
   box.hidden = !s;
   if (!s) return;
   box.replaceChildren(
-    el('div', { class: 't' }, el('span', {}, `Its ${s.what}`, el('small', {}, 'counted on its own')), el('b', {}, String(s.points))),
+    el('div', { class: 't' }, el('span', {}, `Its ${s.what}`), el('b', {}, String(s.points))),
     s.items.length ? countList(s.items) : el('p', { class: 'none' }, 'Nothing scores.'));
 }
 
@@ -155,15 +155,11 @@ function renderCenter() {
   // the middle: the count and the pile, or a word on what is happening
   const ended = g.over && g.rounds.at(-1).plays.length > 0 && g.rounds.at(-1).counted === 0;
   const pegging = g.cut != null && g.held && (g.phase === 'peg' || (g.phase === 'show' && step < 0 && !sheet) || ended);
+  const hint = !pegging && g.phase === 'show' ? 'Non-dealer counts first, then dealer, then crib.' : '';
   view.peg.hidden = !pegging;
-  view.hint.hidden = pegging;
+  view.hint.hidden = !hint;
+  view.hint.textContent = hint;
   if (pegging) renderPegging();
-  else view.hint.textContent = g.phase === 'discard'
-    ? (g.thrown[YOU] ? 'Your two are in the crib. The computer is weighing its throw.'
-      : `Throw two cards into ${g.dealer === YOU ? 'your' : 'its'} crib. The four you keep are the hand you peg and count with.`)
-    : g.phase === 'cut' ? 'Cutting the deck.'
-    : g.phase === 'show' ? 'The show: each hand counts with the cut, the pone’s first, the crib last.'
-    : g.phase === 'done' ? 'That is the deal.' : '';
 }
 
 function renderPegging() {
@@ -190,7 +186,7 @@ function renderPegging() {
     view.pileCap.replaceChildren(el('i', { class: `pegdot ${mine ? 'steel' : 'brass'}`, 'aria-hidden': 'true' }),
       mine ? 'You played ' : 'Computer played ', ...cardsText([last.card]));
   } else if (g.phase === 'peg') {
-    view.pileCap.replaceChildren(g.history.length ? 'The count starts again. ' : '', g.turn === YOU ? 'You lead.' : 'It leads.');
+    view.pileCap.replaceChildren(g.history.length ? 'Count reset. ' : '', g.turn === YOU ? 'You lead.' : 'It leads.');
   } else view.pileCap.replaceChildren();
 }
 
@@ -225,7 +221,7 @@ function renderRail() {
     small = `${g.scores[YOU]} to ${g.scores[CPU]}.`;
     if (resultHidden) actions.push(el('button', { class: 'btn primary', type: 'button', onclick: newGame }, 'Play again'));
   } else if (g.phase === 'discard') {
-    if (g.thrown[YOU]) { text = 'The computer is choosing its throw'; busy = true; }
+    if (g.thrown[YOU]) { text = 'The computer is throwing'; busy = true; }
     else {
       text = selected.length === 2 ? 'Throw these two?' : 'Your throw';
       small = `Pick two cards for ${g.dealer === YOU ? 'your' : 'its'} crib.`;
@@ -238,17 +234,17 @@ function renderRail() {
     else {
       text = 'Your turn';
       const room = 31 - g.count;
-      small = g.count ? `The count is ${g.count}. ${room >= 10 ? 'Any card fits.' : `Play a card worth ${room} or less.`}` : 'Lead any card.';
+      small = g.count ? `Count ${g.count}.${room >= 10 ? '' : ` Play ${room} or less.`}` : 'Lead any card.';
     }
   } else if (g.phase === 'show') {
     const s = step >= 0 ? g.shows()[step] : null;
-    if (sheet) { text = sheet.result ? 'Your count is in' : 'Count your cards'; small = 'Call the total and peg it.'; }
-    else if (step < 0) { text = 'Pegging is over'; small = 'Now the show.'; }
-    else if (s.player === CPU) { text = `It counted ${plural(s.points, 'point')}`; small = `in its ${s.what}.`; }
-    else text = 'The show';
+    if (sheet) text = 'Your count';
+    else if (step < 0) text = 'End of pegging';
+    else if (s.player === CPU) { text = `Its ${s.what}: ${plural(s.points, 'point')}`; }
+    else text = 'Counting';
   } else if (g.phase === 'done') {
-    text = 'That is the deal';
-    small = 'Every decision it made this deal is open in the panel.';
+    text = 'Deal over';
+    small = 'Its moves for this deal are now in the panel.';
     actions.push(el('button', { class: 'btn primary', type: 'button', onclick: nextDeal }, 'Next deal'));
   }
   const p = $('prompt');
@@ -267,11 +263,11 @@ function renderResult() {
   const g = game, won = g.winner === YOU;
   const loser = g.scores[1 - g.winner];
   const belief = panel.lastBelief();
-  const aside = [loser < 91 ? `A skunk: ${won ? 'it' : 'you'} never crossed the line at 91.` : null,
-                 belief != null ? `At its last decision it gave itself a ${Math.round(100 * belief)}% chance.` : null].filter(Boolean).join(' ');
+  const aside = [loser < 91 ? `Skunk: ${won ? 'it' : 'you'} finished under 91.` : null,
+                 belief != null ? `Its last win estimate: ${Math.round(100 * belief)}%.` : null].filter(Boolean).join(' ');
   const buttons = [el('button', { class: 'btn primary', type: 'button', onclick: newGame }, 'Play again')];
   if (sharing) buttons.push(el('button', { class: 'btn ghost', type: 'button', onclick: openShare }, 'Share this game'));
-  buttons.push(el('button', { class: 'btn ghost', type: 'button', onclick: () => { resultHidden = true; render(); panel.focus(); } }, 'Review its decisions'));
+  buttons.push(el('button', { class: 'btn ghost', type: 'button', onclick: () => { resultHidden = true; render(); panel.focus(); } }, 'Review decisions'));
   const box = el('div', { class: 'result', role: 'dialog', 'aria-label': 'Game over' },
     el('div', { class: 'glass dark' },
       el('div', { class: 'eyebrow' }, 'Game over'),
@@ -367,15 +363,13 @@ function openSheet(k) {
   sheet = { step: k, typed: '', result: null, ui: { num, go } };
   $('sheet').replaceChildren(
     el('h3', { id: 'sheet-title' }, `Count your ${s.what}`),
-    el('p', { class: 'sub' }, s.what === 'crib'
-      ? 'Your crib, with the cut. Fifteens, pairs, runs, a flush only if all five match, his nobs. You peg what you call.'
-      : 'Fifteens, pairs, runs, a flush, his nobs. Call the total: you peg what you call.'),
+    el('p', { class: 'sub' }, s.what === 'crib' ? 'Includes the cut. A crib flush needs all five cards.' : 'Includes the cut.'),
     fiveCards(s.cards, game.cut, game.round),
     el('div', { class: 'callrow' },
       el('div', { class: 'said' }, num, el('span', {}, 'Your count')),
       el('div', { class: 'pad', role: 'group', 'aria-label': 'Number pad' },
         ...digits, key('Clear', 'Clear', clearCount, 'dim'), key('0', '0', () => typeDigit(0)), key('⌫', 'Delete a digit', backspace, 'dim')),
-      el('div', { class: 'go' }, go, el('small', {}, 'Type it or tap it. Then you see the perfect count.'))));
+      el('div', { class: 'go' }, go, el('small', {}, 'You peg what you call.'))));
   render();
   const box = $('sheet');
   box.tabIndex = -1;
@@ -403,22 +397,22 @@ function submitCount() {
   step = sheet.step;
   const r = game.count_(step, claimed);
   sheet.result = r;
-  const head = r.claimed === r.points ? 'Spot on.' : `You called ${r.claimed}. It counts ${r.points}.`;
-  const sub = r.claimed === r.points ? `${plural(r.points, 'point')}, and you found every one.`
-    : r.claimed < r.points ? `You peg the ${r.claimed} you called. The other ${r.points - r.claimed} go to nobody.`
-    : `You can’t peg more than is there, so you peg ${r.points}.`;
-  const go = el('button', { class: 'btn primary big', type: 'button', onclick: closeSheet }, 'Go on');
+  const head = r.claimed === r.points ? 'Correct.' : `You called ${r.claimed}. It counts ${r.points}.`;
+  const sub = r.claimed === r.points ? ''
+    : r.claimed < r.points ? `The missed ${r.points - r.claimed} go to nobody.`
+    : `Over-called, so you peg ${r.points}.`;
+  const go = el('button', { class: 'btn primary big', type: 'button', onclick: closeSheet }, 'Continue');
   const next = step < 2 ? game.shows()[step + 1] : null;
-  const after = !next ? 'That was the last count this deal.'
-    : next.player === CPU ? `Next, the computer counts its ${next.what}.` : `Next, you count your ${next.what}.`;
+  const after = !next ? 'Last count of the deal.'
+    : next.player === CPU ? `Next: its ${next.what}.` : `Next: your ${next.what}.`;
   $('sheet').replaceChildren(
     el('div', { class: 'res' }, el('div', { class: 'big2' }, String(r.pegged), el('span', {}, `of ${r.points}`)), el('h3', { id: 'sheet-title' }, head)),
-    el('p', { class: 'sub' }, sub),
+    ...(sub ? [el('p', { class: 'sub' }, sub)] : []),
     fiveCards(r.cards, game.cut, game.round, true),
-    el('p', { class: 'perfect' }, `The perfect count of your ${r.what}`),
-    r.items.length ? countList(r.items) : el('p', { class: 'none' }, 'Nothing scores in it.'),
+    el('p', { class: 'perfect' }, 'Full count'),
+    r.items.length ? countList(r.items) : el('p', { class: 'none' }, 'No points.'),
     el('div', { class: 'foot-row' }, el('p', {}, after), go));
-  said(`${head} ${sub}`);
+  said(sub ? `${head} ${sub}` : head);
   render();
   if (!game.over) go.focus({ preventScroll: true });
 }
@@ -579,10 +573,10 @@ function openShare() {
   const d = $('share-dialog');
   const fact = (k, v) => el('div', {}, el('b', {}, v), k);
   const state = el('p', { class: 'state', role: 'status', hidden: true });
-  const send = el('button', { class: 'btn primary', type: 'button' }, 'Send this game');
+  const send = el('button', { class: 'btn primary', type: 'button' }, 'Send');
   const close = el('button', { class: 'btn ghost', type: 'button', onclick: () => d.close() }, 'Not now');
   const done = (ok, text) => { state.hidden = false; state.className = `state ${ok ? 'ok' : 'bad'}`; state.textContent = text; };
-  if (sentAs === body) { done(true, 'You have already sent this game as it stands. Thank you.'); send.hidden = true; close.textContent = 'Close'; }
+  if (sentAs === body) { done(true, 'Already sent.'); send.hidden = true; close.textContent = 'Close'; }
   send.addEventListener('click', async () => {
     send.disabled = true;
     send.textContent = 'Sending…';
@@ -591,26 +585,25 @@ function openShare() {
       const reply = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(reply.error || `the server answered ${r.status}`);
       sentAs = body;
-      done(true, reply.duplicate ? 'It already had this game. Thank you.' : 'Sent. Thank you: the next version learns from games like yours.');
+      done(true, reply.duplicate ? 'Already sent.' : 'Sent.');
       send.hidden = true;
       close.textContent = 'Close';
       close.focus();
     } catch (e) {
-      done(false, `It could not be sent: ${e.message}. Nothing was stored.`);
+      done(false, `Couldn’t send: ${e.message}. Nothing was stored.`);
       send.disabled = false;
       send.textContent = 'Try again';
     }
   });
   d.replaceChildren(el('div', { class: 'dlg' },
-    el('div', { class: 'eyebrow' }, 'Help train it'),
     el('h2', { id: 'share-title' }, 'Share this game'),
-    el('p', {}, 'Games against people show it what it has not seen in millions of games against itself. Shared games go into what the next version trains on.'),
+    el('p', {}, 'Shared games are used to train the next version.'),
     el('div', { class: 'facts' }, fact('deals', String(data.rounds.length)), fact('you – it', `${data.scores[0]}–${data.scores[1]}`),
        fact('state', data.finished ? 'finished' : 'in play')),
     el('ul', {},
-      el('li', {}, 'Sent: the cards dealt, every throw and play by both sides, the counts you called, the score, and today’s date.'),
-      el('li', {}, 'Not sent, and not stored: your name, account, address, location or device. There are no cookies.'),
-      el('li', {}, 'Shared games may be kept, used to train models, and published as training data.')),
+      el('li', {}, 'Sent: the cards, every throw and play, the counts you called, the score and the date.'),
+      el('li', {}, 'Not sent: your name, account, address, location or device. No cookies.'),
+      el('li', {}, 'Shared games may be kept, used for training and published as training data.')),
     state,
     el('div', { class: 'row' }, close, send)));
   d.showModal();
@@ -653,7 +646,7 @@ async function boot() {
   try {
     ai = await AI.create('models/');
   } catch (error) {
-    $('prompt').textContent = `Could not start the computer player: ${error.message}`;
+    $('prompt').textContent = `Couldn’t load the computer player: ${error.message}`;
     throw error;
   }
   panel.ready(ai.models);

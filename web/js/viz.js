@@ -46,8 +46,8 @@ export class Panel {
     this.at = -1;           // the decision on show
     this.follow = true;     // move to each new decision as it comes
     this.over = false;
-    this.headline = el('h2', {}, 'Waking up');
-    this.status = el('span', {}, 'Inside the machine');
+    this.headline = el('h2', {}, 'Loading');
+    this.status = el('span', {}, 'Computer');
     this.beliefBox = el('div', { class: 'belief', 'aria-live': 'off' });
     this.nav = el('nav', { class: 'decisions', 'aria-label': 'Its decisions', hidden: true });
     this.nav.addEventListener('keydown', (e) => {
@@ -58,7 +58,7 @@ export class Panel {
     this.body = el('div');
     this.wide = false;
     this.closeBtn = el('button', { class: 'btn small ghost wide-close', type: 'button', hidden: true, onclick: () => this.setWide(false) },
-      svg('svg', { class: 'icon', 'aria-hidden': 'true' }, svg('use', { href: '#i-shrink' })), 'Back to the table');
+      svg('svg', { class: 'icon', 'aria-hidden': 'true' }, svg('use', { href: '#i-shrink' })), 'Close');
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.wide && !document.querySelector('dialog[open]')) this.setWide(false); });
     root.replaceChildren(this.closeBtn,
       el('div', { class: 'mind-head' },
@@ -66,7 +66,7 @@ export class Panel {
         this.headline, this.beliefBox),
       this.nav, this.body);
     this.body.replaceChildren(el('div', { class: 'idle' },
-      el('p', {}, 'Loading its two neural networks: about 3.5 MB, once.'), el('div', { class: 'skeleton' })));
+      el('p', {}, 'Loading the models (3.5 MB).'), el('div', { class: 'skeleton' })));
     this.drawBelief();
   }
 
@@ -80,21 +80,18 @@ export class Panel {
     this.explain = null;
     this.sealed = false;
     this.stop();
-    this.status.textContent = 'Inside the machine';
-    this.headline.textContent = 'Waiting for its first move';
+    this.status.textContent = 'Computer';
+    this.headline.textContent = 'No moves yet';
     this.drawBelief();
     this.renderNav();
     this.body.replaceChildren(el('div', { class: 'idle' },
-      el('p', {}, 'Each time the computer throws or plays, its network runs here. What it saw and why stay sealed until the deal’s hands ',
-        'and crib have been counted, so nothing here gives its cards away.'),
-      el('p', {}, 'Then the deal opens: the numbers its network read, the signal through every layer, and what thousands of simulated ',
-        'games said about each choice. When the game ends, you can step through every decision it made.'),
+      el('p', {}, 'Its moves show up here. Each deal’s details stay hidden until the hands are counted.'),
       el('div', { class: 'skeleton' })));
   }
 
   thinking(on) {
     this.root.classList.toggle('thinking', on);
-    this.status.textContent = on ? 'Thinking' : this.over ? 'The whole game, decision by decision' : 'Inside the machine';
+    this.status.textContent = on ? 'Thinking' : this.over ? 'Game review' : 'Computer';
   }
 
   // its chance at the last decision you are allowed to see
@@ -128,7 +125,7 @@ export class Panel {
     this.follow = false;
     for (const d of this.decisions) d.sealed = false;
     this.root.classList.remove('thinking');
-    this.status.textContent = 'The whole game, decision by decision';
+    this.status.textContent = 'Game review';
     if (this.decisions.length) this.at = 0;
     this.update(false);
   }
@@ -165,7 +162,7 @@ export class Panel {
     this.renderNav();
     if (!d) return;
     const what = d.explain.kind === 'discard' ? 'Its throw' : this.label(this.at);
-    this.headline.textContent = this.sealed ? `${what}, sealed` : `${what}, deal ${d.round}`;
+    this.headline.textContent = `${what}, deal ${d.round}`;
     this.render();
     if (animate && (this.sealed || this.tab === 'net') && !calm.matches) this.animate(300);
   }
@@ -183,7 +180,7 @@ export class Panel {
       if (x.round !== cur.round) return;
       steps.push(el('button', {
         type: 'button', class: `step${x.sealed ? ' sealed' : ''}`, 'aria-current': i === this.at ? 'step' : null,
-        tabindex: i === this.at ? '0' : '-1', 'aria-label': `${this.label(i)}${x.sealed ? ', sealed until the count' : ''}`,
+        tabindex: i === this.at ? '0' : '-1', 'aria-label': `${this.label(i)}${x.sealed ? ', hidden until the count' : ''}`,
         onclick: () => this.go(i),
       }, x.sealed ? lockIcon() : null, this.label(i)));
     });
@@ -194,10 +191,10 @@ export class Panel {
       el('div', { class: 'deal-step' },
         arrow('‹', 'Previous deal', rounds[ri - 1]),
         el('span', { class: 'deal-name' }, `Deal ${cur.round}`,
-          el('small', {}, sealedDeal ? 'sealed till the count' : this.over ? 'the game is over' : 'opened')),
+          sealedDeal ? el('small', {}, 'hidden until the count') : null),
         arrow('›', 'Next deal', rounds[ri + 1]),
         !this.follow && !this.over
-          ? el('button', { type: 'button', class: 'btn small latest', onclick: () => this.go(d.length - 1) }, 'Back to now') : null),
+          ? el('button', { type: 'button', class: 'btn small latest', onclick: () => this.go(d.length - 1) }, 'Latest') : null),
       el('div', { class: 'steps', role: 'group', 'aria-label': `Its decisions in deal ${cur.round}` }, steps));
   }
 
@@ -219,12 +216,12 @@ export class Panel {
       if (ci >= 0 && ci < b.length - 1) parts.push(svg('circle', { class: 'at', cx: x(ci), cy: y(shown.p), r: 4.5 }));
     }
     const sealedSince = this.decisions.some((d) => d.sealed);
-    const k = shown && shown !== b.at(-1) ? 'Its chance, then' : sealedSince && b.length ? 'Its chance, at the last count' : 'Its chance of winning';
+    const k = shown && shown !== b.at(-1) ? 'Win chance at this move' : sealedSince && b.length ? 'Win chance at last count' : 'Win chance';
     this.beliefBox.replaceChildren(
       el('span', { class: 'k' }, k),
       el('span', { class: 'v' }, shown ? `${Math.round(100 * shown.p)}` : '—', shown ? el('small', {}, '%') : null),
       svg('svg', { viewBox: `0 0 ${w} ${h}`, role: 'img',
-                   'aria-label': shown ? `It gave itself a ${Math.round(100 * shown.p)}% chance of winning.` : 'No estimate to show yet: sealed until the count.' },
+                   'aria-label': shown ? `Win chance ${Math.round(100 * shown.p)}%` : 'No estimate yet' },
         ...parts));
   }
 
@@ -243,7 +240,7 @@ export class Panel {
   wideButton() {
     return el('button', { class: 'btn small quiet enlarge', type: 'button', 'aria-pressed': String(this.wide), onclick: () => this.setWide(!this.wide) },
       svg('svg', { class: 'icon', 'aria-hidden': 'true' }, svg('use', { href: this.wide ? '#i-shrink' : '#i-grow' })),
-      this.wide ? 'Smaller' : 'Make it big');
+      this.wide ? 'Collapse' : 'Expand');
   }
 
   listen() {
@@ -254,7 +251,7 @@ export class Panel {
 
   runButton() {
     return el('button', { class: 'btn small', type: 'button', onclick: () => this.animate(650) },
-      svg('svg', { class: 'icon', 'aria-hidden': 'true' }, svg('use', { href: '#i-play' })), 'Run the signal');
+      svg('svg', { class: 'icon', 'aria-hidden': 'true' }, svg('use', { href: '#i-play' })), 'Animate');
   }
 
   render() {
@@ -284,46 +281,46 @@ export class Panel {
   // layers as they fired, with what it read and what it concluded covered
   renderSealed(x) {
     this.canvas = el('canvas', { width: W * S, height: H * S, role: 'img',
-      'aria-label': 'Its network running on this decision. What it read and what it concluded are covered until the count.' });
+      'aria-label': 'Its network on this move. Inputs and outputs hidden until the count.' });
     this.tip = el('div', { class: 'tip', hidden: true });
     this.listen();
     this.body.replaceChildren(el('div', { class: 'net-view' },
       el('div', { class: 'net-pic' },
         el('div', { class: 'viz sealed o3' }, this.canvas, this.tip),
         el('div', { class: 'viz-bar o4' }, el('div', { class: 'row' }, this.runButton(), this.wideButton()),
-          el('div', { class: 'legend' }, el('span', {}, lockIcon(), 'inputs and outputs covered')))),
+          el('div', { class: 'legend' }, el('span', {}, lockIcon(), 'inputs and outputs hidden')))),
       el('div', { class: 'net-side' },
-        el('p', { class: 'summary o1' }, el('strong', {}, x.kind === 'discard' ? 'It has thrown two cards.' : 'It has played.'),
-          ' Why stays sealed until this deal’s hands and crib have been counted: its reasons would show you its cards.'),
-        el('p', { class: 'explain o5' }, 'This is its network on this decision, for real: every unit lit here fired. ',
-          x.kind === 'discard' ? 'It ran once for each of the 15 ways to throw two cards, then simulated the best of them.'
-            : 'It ran once for each card it could play, then simulated the closest calls.',
-          ' Hover over a hidden unit to see how hard it fired.'))));
+        el('p', { class: 'summary o1' }, el('strong', {}, x.kind === 'discard' ? 'It threw two cards.' : 'It played a card.'),
+          ' Details are hidden until the hands are counted.'),
+        el('p', { class: 'explain o5' }, 'Lit units fired on this move. ',
+          x.kind === 'discard' ? 'The net ran once for each of the 15 possible throws, then the top throws were simulated.'
+            : 'The net ran once for each playable card, then the closest options were simulated.',
+          ' Hover a unit to see its value.'))));
     this.draw();
   }
 
   summary(x) {
-    const edge = (e, err) => el('span', { class: 'edge' }, `${signed(100 * e, 1)} points`);
+    const edge = (e) => el('span', { class: 'edge' }, `${(100 * e).toFixed(1)}%`);
     if (x.kind === 'discard') {
       const thrown = THROW[x.sim.split].map((i) => x.hand[i]);
       const netThrown = THROW[x.net.choice].map((i) => x.hand[i]);
       const out = [el('strong', {}, 'It threw ', ...cardsText(thrown)), ` into ${x.isDealer ? 'its own' : 'your'} crib. `];
       const best = x.sim.stats.find((s) => s.split === x.sim.split);
       if (x.sim.split !== x.net.choice)
-        out.push('Its discard net liked ', ...cardsText(netThrown), ` better, but over ${x.sim.deals} imagined deals this throw won `,
-                 edge(best.edge), ` of win rate more (± ${(100 * best.error).toFixed(1)}).`);
-      else out.push(`Its net and ${x.sim.deals} imagined deals agreed: this throw won ${pct(best.win)} of them.`);
+        out.push('The net preferred ', ...cardsText(netThrown), `. Over ${x.sim.deals} simulated deals, this throw won `,
+                 edge(best.edge), ` more often (± ${(100 * best.error).toFixed(1)}).`);
+      else out.push(`The net and ${x.sim.deals} simulated deals agreed. Win rate: ${pct(best.win)}.`);
       return out;
     }
     const played = x.sim ? x.kept[x.sim.slot] : x.kept[x.net.best];
     const out = [el('strong', {}, 'It played ', cardText(played)), '. '];
-    if (!x.sim) return [...out, 'Every card it could play was the same rank, so there was nothing to weigh.'];
+    if (!x.sim) return [...out, 'Every playable card was the same rank.'];
     const chosen = x.sim.options.find((o) => o.slot === x.sim.slot);
     const netCard = x.kept[x.sim.netSlot];
     if (played % 13 !== netCard % 13)
-      out.push('Its net preferred ', cardText(netCard), `, but across ${x.sim.hands} hands it imagined you holding, `,
-               cardText(played), ' won ', edge(chosen.edge), ` of win rate more (± ${(100 * chosen.error).toFixed(1)}).`);
-    else out.push(`Its net and ${x.sim.hands} imagined hands agreed. With this card it won ${pct(chosen.win)} of the simulated games.`);
+      out.push('The net preferred ', cardText(netCard), `. Over ${x.sim.hands} simulated hands for you, `,
+               cardText(played), ' won ', edge(chosen.edge), ` more often (± ${(100 * chosen.error).toFixed(1)}).`);
+    else out.push(`The net and ${x.sim.hands} simulated hands agreed. Win rate: ${pct(chosen.win)}.`);
     return out;
   }
 
@@ -347,10 +344,10 @@ export class Panel {
         s === this.chosen ? tag('thrown') : s === x.net.choice ? tag('net') : null));
     }
     const what = x.kind === 'play'
-      ? 'Which card? The net runs once for every card it could play. Pick one to see the signal it made.'
-      : 'Which throw? The discard net runs once for each of the 15 ways to throw two cards. Pick one to see it.';
+      ? 'Pick a card to see the network for it.'
+      : 'Pick a throw to see the network for it.';
     this.canvas = el('canvas', { width: W * S, height: H * S, role: 'img',
-      'aria-label': `The ${x.kind === 'play' ? 'pegging' : 'discard'} network for the option shown: inputs on the left, hidden layers, outputs on the right.` });
+      'aria-label': `The ${x.kind === 'play' ? 'pegging' : 'discard'} network for the selected option.` });
     this.tip = el('div', { class: 'tip', hidden: true });
     this.listen();
     const outs = this.outputs(x);
@@ -361,29 +358,27 @@ export class Panel {
         el('div', { class: 'viz-bar o4' },
           el('div', { class: 'row' }, this.runButton(), this.wideButton()),
           el('div', { class: 'legend' },
-            el('span', {}, el('i', { class: 'up' }), 'pushes up'),
-            el('span', {}, el('i', { class: 'down' }), 'pushes down'),
-            el('span', {}, el('i', { class: 'unit' }), 'unit firing')))),
+            el('span', {}, el('i', { class: 'up' }), 'positive'),
+            el('span', {}, el('i', { class: 'down' }), 'negative'),
+            el('span', {}, el('i', { class: 'unit' }), 'active unit')))),
       el('div', { class: 'net-side' },
       el('p', { class: 'explain o1' }, what),
       el('div', { class: 'choices o2' }, options),
       outs,
       el('p', { class: 'explain o6' }, x.kind === 'play'
-        ? 'Left, the 304 numbers it reads, grouped by meaning; lit squares are on. Then three hidden layers of 256, 256 and 128 units, and two outputs. '
-          + 'Lines are the strongest pushes from one layer to the next. Hover over anything to see what it is.'
-        : 'Left, the 104 numbers it reads: one square per card kept, one per card thrown. Then two hidden layers of 128 units, '
-          + 'and two outputs: what the hand will count, and what the crib will. Hover over anything to see what it is.')));
+        ? '304 inputs (lit = on), hidden layers of 256, 256 and 128 units, and 2 outputs. Lines show the strongest contributions. Hover for details.'
+        : '104 inputs (cards kept and thrown), two hidden layers of 128 units, and 2 outputs: hand and crib points. Lines show the strongest contributions. Hover for details.')));
   }
 
   outputs(x) {
     let boxes;
     if (x.kind === 'play') {
       const [take, give] = x.net.outs[this.pick];
-      boxes = [['points it expects to win from here', take.toFixed(2)], ['points it expects to give up', give.toFixed(2)], ['worth of this card', signed(take - give)]];
+      boxes = [['expected points won', take.toFixed(2)], ['expected points given up', give.toFixed(2)], ['net value', signed(take - give)]];
     } else {
       const [hand, crib] = x.net.outs[this.pick];
-      boxes = [['the hand will count', hand.toFixed(2)], [`the crib will count (${x.isDealer ? 'its' : 'yours'})`, crib.toFixed(2)],
-               [`worth: hand ${x.isDealer ? '+' : '−'} crib`, x.net.totals[this.pick].toFixed(2)]];
+      boxes = [['expected hand points', hand.toFixed(2)], [`expected crib points (${x.isDealer ? 'its' : 'yours'})`, crib.toFixed(2)],
+               [`hand ${x.isDealer ? '+' : '−'} crib`, x.net.totals[this.pick].toFixed(2)]];
     }
     return el('div', { class: 'outputs' }, boxes.map(([k, v], i) => el('div', { class: i === 2 ? 'total' : '' }, el('b', {}, v), k)));
   }
@@ -413,11 +408,11 @@ export class Panel {
           }
         y += rows * ch + 8;
       };
-      grid('My hand', 0, 13, 1);
-      grid('Card it might play', 13, 13, 1);
-      grid('Cards it has seen', 26, 13, 1);
-      grid('The pile, oldest first', 39, 13, 8);
-      grid('The count, 0–31', 143, 16, 2);
+      grid('Its hand', 0, 13, 1);
+      grid('Card to play', 13, 13, 1);
+      grid('Cards seen', 26, 13, 1);
+      grid('Pile, oldest first', 39, 13, 8);
+      grid('Count, 0–31', 143, 16, 2);
       grid('Your cards left · it deals', 175, 6, 1);
       grid('Points needed: it · you · after its hand', 181, 40, 3, 4.9, 9);
       grid('Shares of 121 · its hand', 301, 3, 1);
@@ -630,8 +625,8 @@ export class Panel {
   // while the deal is in play: how hard a hidden unit fired, and nothing it read
   describeSealed(n) {
     return [el('b', {}, `Layer ${n.layer}, unit ${n.i}`), el('br'),
-      el('span', { class: 'num' }, n.value > 0 ? `firing ${n.value.toFixed(3)}` : 'silent: the ReLU cut it to 0'), el('br'),
-      'What pushed it opens after the count.'];
+      el('span', { class: 'num' }, n.value > 0 ? `value ${n.value.toFixed(3)}` : 'inactive (ReLU = 0)'), el('br'),
+      'Inputs hidden until the count.'];
   }
 
   describe(n) {
@@ -641,12 +636,12 @@ export class Panel {
     const head = n.out ? (x.kind === 'play' ? ['Points it expects to win', 'Points it expects to give up'][n.i] : ['Hand points', 'Crib points'][n.i])
       : `Layer ${n.layer}, unit ${n.i}`;
     const lines = [el('b', {}, head), el('br'),
-      el('span', { class: 'num' }, `value ${n.value.toFixed(3)}${!n.out && n.value <= 0 ? ' · silent: the ReLU cut it to 0' : ''}`)];
+      el('span', { class: 'num' }, `value ${n.value.toFixed(3)}${!n.out && n.value <= 0 ? ' · inactive (ReLU = 0)' : ''}`)];
     const { in: inN, w } = layers[n.layer - 1];
     const from = this.L.nodes.filter((m) => m.layer === n.layer - 1 && m.value);
     const pushes = from.map((m) => ({ m, c: m.value * w[n.i * inN + m.i] })).sort((a, b) => Math.abs(b.c) - Math.abs(a.c)).slice(0, 4);
     if (pushes.length) {
-      lines.push(el('br'), 'Strongest pushes:');
+      lines.push(el('br'), 'Largest contributions:');
       for (const { m, c } of pushes)
         lines.push(el('br'), el('span', { class: 'num' }, signed(c)), ` from ${m.layer === 0 ? this.inputName(m.i) : `layer ${m.layer} unit ${m.i}`}`);
     }
@@ -657,7 +652,7 @@ export class Panel {
 
   simTab(x) {
     if (x.kind === 'play') {
-      if (!x.sim) return el('p', { class: 'explain' }, 'Every card it could play was the same rank, so it played without simulating.');
+      if (!x.sim) return el('p', { class: 'explain' }, 'Every playable card was the same rank, so there was nothing to simulate.');
       const s = x.sim;
       const bars = s.options.map((o) => {
         const meter = el('div', { class: 'meter' }, el('span'));
@@ -670,12 +665,12 @@ export class Panel {
           el('div', { class: 'note' }, `wins ${pct(o.win)}`, isNet ? '' : ` · ${signed(100 * o.edge, 1)} ± ${(100 * o.error).toFixed(1)}`));
       });
       return el('div', {},
-        el('p', { class: 'explain' }, `It imagined ${s.hands} hands you might be holding. Each fits every card you have played; `,
-           `${s.fit} also fit how its nets would have played them, and those count ten times as much. `,
-           'It played the rest of the deal out with each card, against every one of those hands, and scored each ending by its chance of winning the game from there.'),
+        el('p', { class: 'explain' }, `${s.hands} sampled hands you could hold, consistent with your plays. `,
+           `${s.fit} also match how its nets would have played and are weighted 10×. `,
+           'Each card is played out against every hand, and each ending is scored by its chance of winning from there.'),
         el('div', { class: 'bars' }, bars),
-        el('p', { class: 'explain' }, 'It overrules its net only when another card leads by more than half a standard error: a few dozen hands leave real noise, and the net is right more often than not.'),
-        el('p', { class: 'explain' }, el('strong', {}, 'Some hands it thought you likeliest to hold:')),
+        el('p', { class: 'explain' }, 'It overrides the net only when another card leads by more than half a standard error.'),
+        el('p', { class: 'explain' }, el('strong', {}, 'Most likely hands:')),
         el('div', { class: 'imagined' }, s.sample.map((h) => el('span', {}, ...cardsText(h.cards), h.weight < 1 ? el('small', {}, ' less likely') : null))));
     }
     const s = x.sim;
@@ -691,8 +686,8 @@ export class Panel {
         el('td', { class: 'num' }, st ? (sp === x.net.choice ? '—' : `${signed(100 * st.edge, 1)} ± ${(100 * st.error).toFixed(1)}`) : ''));
     });
     return el('div', {},
-      el('p', { class: 'explain' }, `For every way to throw two cards it dealt ${first} imagined deals: a hand for you, the cut, and one of its nets playing you. `,
-         `The ${s.stats.length - 1} throws that won most, and its net's own choice, met ${s.deals - first} more. Every throw meets the same deals, so luck cancels when they are compared.`),
+      el('p', { class: 'explain' }, `Each throw is played out over ${first} sampled deals: your hand, the cut, and pegging by its nets. `,
+         `The top ${s.stats.length - 1} throws and the net’s pick get ${s.deals - first} more. Every throw sees the same deals, so luck cancels out.`),
       el('div', { class: 'table-scroll' }, el('table', {},
         el('thead', {}, el('tr', {}, el('th', {}, 'Throw'), el('th', {}, 'Net'), el('th', {}, `Won, first ${first}`), el('th', {}, 'vs net, all deals'))),
         el('tbody', {}, rows))));
