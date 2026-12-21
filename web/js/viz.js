@@ -262,7 +262,7 @@ export class Panel {
     if (!x) return;
     this.stop();
     if (this.sealed) { this.renderSealed(x); return; }
-    const tabs = [['net', 'Neural network'], ['sim', 'Simulation'], ['findings', 'Findings']];
+    const tabs = [['net', 'Neural network'], ['sim', 'Simulation']];
     const tablist = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'What to show' }, tabs.map(([key, text]) =>
       el('button', { role: 'tab', type: 'button', 'aria-selected': String(this.tab === key), tabindex: this.tab === key ? '0' : '-1',
                      onclick: () => { this.tab = key; this.render(); if (key === 'net' && !calm.matches) this.animate(300); } }, text)));
@@ -276,7 +276,7 @@ export class Panel {
     this.body.replaceChildren(
       el('p', { class: 'summary' }, ...this.summary(x)),
       tablist,
-      el('div', { role: 'tabpanel' }, this.tab === 'net' ? this.netTab(x) : this.tab === 'sim' ? this.simTab(x) : findings()));
+      el('div', { role: 'tabpanel' }, this.tab === 'sim' ? this.simTab(x) : this.netTab(x)));
     if (this.tab === 'net') this.draw();
   }
 
@@ -298,8 +298,7 @@ export class Panel {
         el('p', { class: 'explain o5' }, 'This is its network on this decision, for real: every unit lit here fired. ',
           x.kind === 'discard' ? 'It ran once for each of the 15 ways to throw two cards, then simulated the best of them.'
             : 'It ran once for each card it could play, then simulated the closest calls.',
-          ' Hover over a hidden unit to see how hard it fired.'),
-        el('details', { class: 'how-wrap o6' }, el('summary', {}, 'My findings so far'), findings(false)))));
+          ' Hover over a hidden unit to see how hard it fired.'))));
     this.draw();
   }
 
@@ -701,38 +700,3 @@ export class Panel {
 }
 
 const cardTextPlain = (c) => `${VALUES[c % 13]}${SUIT[Math.floor(c / 13)]}`;
-
-// What building it has found so far, stage by stage. Every number is from
-// simulated games against earlier versions of itself, with its error bar.
-function findings(head = true) {
-  const item = (stat, unit, title, ...text) => el('li', {},
-    el('div', { class: 'stat' }, el('b', {}, stat), el('span', {}, unit)),
-    el('div', {}, el('h3', {}, title), el('p', {}, ...text)));
-  return el('div', { class: 'findings' },
-    head ? el('h3', { class: 'findings-title' }, 'My findings so far') : null,
-    el('p', { class: 'explain' }, 'What building this has taught me, one stage at a time. Every number comes from simulated games, ',
-      'and ± is the error bar.'),
-    el('ol', {},
-      item('57%', 'of games won', 'Where it stands',
-        'The player you are facing wins 55.8% to 57.3% (± 0.5) against earlier versions of itself. Against people it is untested: you are the test.'),
-      item('3%', 'of games lost', 'Points are not wins',
-        'Every net here was trained to score points, and none could see the score. Playing for points instead of wins gives away about 3% of games ',
-        '(± 0.2), nearly 90% of it once someone passes 90. From 115 up, the best throw for winning is a different one 73% of the time.'),
-      item('49%', 'for nets trained on wins', 'Simulating beat training',
-        'Two nets trained to value wins both lost to the plain points net, 49.0% and 49.5% (± 0.3). Imagining the hands you might hold ',
-        'and playing each choice out against them, at the table, worked: the first player here to win more while scoring fewer points.'),
-      item('⅔', 'of the gain is defence', 'It wins by giving less away',
-        'Since the first pegging net, two thirds of the improvement is fewer runs, pairs and fifteens handed over. ',
-        'The simulating player pegs no more points than its net and still wins more: it picks which points to go after.'),
-      item('+0.77', 'points a game', 'Telling it suits do not matter',
-        'No pegging rule looks at suit, but the net had to learn that once per suit. Describing cards by rank alone, on the same data, ',
-        'gained more than a whole generation of self-play did (+0.61).'),
-      item('3×', 'in a row', 'Self-play goes in circles',
-        'Trained only against its last version, each new version learned to beat that one and gave some of it back elsewhere, three times running. ',
-        'Training against a pool of earlier versions fixed it.'),
-      item('91.1%', 'best throw found', 'Throwing to the crib is nearly solved',
-        'It loses 0.0009 points a hand to the perfect throw. Nobody told it about 5s: it throws one into its own crib 39.1% of the time and into yours 2.6%. ',
-        'A linear model manages 15.8%, because every cribbage score comes from cards together.'),
-      item('56.0%', 'for the first dealer', 'Dealing first is worth a lot',
-        'From 0–0 the first dealer wins 56.0% of games. One point is worth 2% of a game at the start, and 9.4% to the non-dealer at 110–110.')));
-}
