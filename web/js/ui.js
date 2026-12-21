@@ -626,7 +626,23 @@ function wireDialogs() {
   for (const d of [log, $('share-dialog')]) d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
 }
 
+// two pages in one: the table, and what the project has found
+function showView() {
+  const about = location.hash === '#about';
+  $('about-page').hidden = !about;
+  document.querySelector('main.layout').hidden = about;
+  document.querySelector('.tools').hidden = about;
+  for (const [id, on] of [['tab-play', !about], ['tab-about', about]]) {
+    if (on) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current');
+  }
+  if (about) panel?.setWide(false);
+  window.scrollTo(0, 0);
+  (about ? $('about-page') : $('table')).focus({ preventScroll: true });
+}
+
 async function boot() {
+  addEventListener('hashchange', showView);
+  showView();
   buildTable();
   wireDialogs();
   board = new Board($('pegboard'), $('tally'));

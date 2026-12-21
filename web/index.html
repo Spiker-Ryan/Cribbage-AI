@@ -42,6 +42,10 @@
       <span class="word">Cribbage</span>
       <span class="tag">against a neural net that plays to win</span>
     </div>
+    <nav class="views" aria-label="Pages">
+      <a class="view-tab" id="tab-play" href="#play" aria-current="page">Play</a>
+      <a class="view-tab" id="tab-about" href="#about">About</a>
+    </nav>
     <nav class="tools" aria-label="Game">
       <button id="new-game" class="btn ghost" type="button"><svg class="icon" aria-hidden="true"><use href="#i-new"/></svg><span>New game</span></button>
       <button id="log-open" class="btn ghost" type="button"><svg class="icon" aria-hidden="true"><use href="#i-log"/></svg><span>Log</span></button>
@@ -78,6 +82,94 @@
     </section>
 
     <aside class="mind glass dark" id="panel" aria-label="Inside the computer's decisions"></aside>
+  </main>
+
+  <main class="about" id="about-page" hidden aria-labelledby="about-title" tabindex="-1">
+    <section class="about-hero glass dark">
+      <div class="eyebrow">About the project</div>
+      <h1 id="about-title">A cribbage AI that plays to win, not to score</h1>
+      <p class="lede">I wanted to know whether a machine could learn to win at cribbage rather than just pile up points.
+        Every net I trained at first chased points. The player on this site imagines the hands you might hold and plays
+        each choice out, to pick the one most likely to win the game.</p>
+      <dl class="hero-stats" aria-label="In numbers">
+        <div><dt>games won against earlier versions</dt><dd>57%</dd></div>
+        <div><dt>decisions its pegging net learned from</dt><dd>12.4M</dd></div>
+        <div><dt>the whole player, downloaded once</dt><dd>3.5 MB</dd></div>
+      </dl>
+      <div class="hero-actions">
+        <a class="btn primary" href="#play">Play it</a>
+        <a class="btn ghost" href="https://github.com/Spiker-Ryan/Cribbage-AI" rel="noopener">The code and every experiment</a>
+      </div>
+    </section>
+
+    <section class="about-block" aria-labelledby="findings-title">
+      <h2 id="findings-title">My findings so far</h2>
+      <p>What building it has taught me, one stage at a time. Every number comes from simulated games, and ± is the error bar.</p>
+      <ol class="findings">
+          <li>
+            <div class="stat"><b>57%</b><span>of games won</span></div>
+            <h3>Where it stands</h3>
+            <p>The player you face here wins 55.8% to 57.3% (± 0.5) against earlier versions of itself. Against people it is untested: you are the test.</p>
+          </li>
+          <li>
+            <div class="stat"><b>3%</b><span>of games lost</span></div>
+            <h3>Points are not wins</h3>
+            <p>Every net I trained scored points, and none could see the score. Playing for points instead of wins gives away about 3% of games (± 0.2), nearly 90% of it once someone passes 90. From 115 up, the best throw for winning is a different one 73% of the time.</p>
+          </li>
+          <li>
+            <div class="stat"><b>49%</b><span>for nets trained on wins</span></div>
+            <h3>Simulating beat training</h3>
+            <p>Two nets trained to value wins both lost to the plain points net, 49.0% and 49.5% (± 0.3). Imagining the hands you might hold and playing each choice out against them, at the table, worked: the first player here to win more while scoring fewer points.</p>
+          </li>
+          <li>
+            <div class="stat"><b>⅔</b><span>of the gain is defence</span></div>
+            <h3>It wins by giving less away</h3>
+            <p>Since the first pegging net, two thirds of the improvement is fewer runs, pairs and fifteens handed over. The simulating player pegs no more points than its net and still wins more: it picks which points to go after.</p>
+          </li>
+          <li>
+            <div class="stat"><b>+0.77</b><span>points a game</span></div>
+            <h3>Telling it suits do not matter</h3>
+            <p>No pegging rule looks at suit, but the net had to learn that once per suit. Describing cards by rank alone, on the same data, gained more than a whole generation of self-play did (+0.61).</p>
+          </li>
+          <li>
+            <div class="stat"><b>3×</b><span>in a row</span></div>
+            <h3>Self-play goes in circles</h3>
+            <p>Trained only against its last version, each new version learned to beat that one and gave some of it back elsewhere, three times running. Training against a pool of earlier versions fixed it.</p>
+          </li>
+          <li>
+            <div class="stat"><b>91.1%</b><span>best throw found</span></div>
+            <h3>Throwing to the crib is nearly solved</h3>
+            <p>It loses 0.0009 points a hand to the perfect throw. Nobody told it about 5s: it throws one into its own crib 39.1% of the time and into yours 2.6%. A linear model manages 15.8%, because every cribbage score comes from cards together.</p>
+          </li>
+          <li>
+            <div class="stat"><b>56.0%</b><span>for the first dealer</span></div>
+            <h3>Dealing first is worth a lot</h3>
+            <p>From 0–0 the first dealer wins 56.0% of games. One point is worth 2% of a game at the start, and 9.4% to the non-dealer at 110–110.</p>
+          </li>
+      </ol>
+    </section>
+
+    <section class="about-block" aria-labelledby="how-title">
+      <h2 id="how-title">How it plays</h2>
+      <div class="how">
+          <section>
+            <h3>Two neural networks</h3>
+            <p>One rates every way to throw two cards by what the hand and the crib will count. It learned from exact averages over all 46 possible cuts. The other rates every card it could play while pegging, by the points it expects to win and to give up for the rest of the deal. It learned from 12.4 million decisions, each option played out on the same deal.</p>
+          </section>
+          <section>
+            <h3>Then it plays for the win</h3>
+            <p>Before each move it imagines hands you might hold, consistent with everything it has seen, and plays the rest of the deal out with each option against all of them. It scores each ending by its chance of winning the game from that score. Near the end of a game that can mean passing up points to stop you pegging out.</p>
+          </section>
+          <section>
+            <h3>Why some of it is sealed</h3>
+            <p>Its reasons for a move would show you its cards, so the panel beside the table stays sealed until each deal’s hands and crib have been counted. After the game you can step through every decision it made.</p>
+          </section>
+          <section>
+            <h3>It runs in your browser</h3>
+            <p>The nets and the simulation are plain JavaScript, so the site is just files: no accounts, no cookies, no tracking. Nothing you do leaves your device unless you choose to share a game.</p>
+          </section>
+      </div>
+    </section>
   </main>
 
   <p class="visually-hidden" id="said" aria-live="polite"></p>
