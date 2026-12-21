@@ -6,6 +6,8 @@ millions of games is not.
 """
 import numpy as np
 
+from cribbage.scoring import score_hand
+
 # The canonical card order. Built here rather than imported from
 # cribbage.cards because that module shuffles - and this order must never
 # change. Every trained model depends on it: index 0 is A_of_S forever.
@@ -83,6 +85,31 @@ def seen_cards(record):
     return seen
 
 
+def _pile_blocks(pile, encode_one, width):
+    """The current segment, one block per position.
+
+    Oldest card first, zero-padded on the right so position means "how far
+    into this segment", not "how far from the end".
+    """
+    if len(pile) > MAX_PILE:
+        raise ValueError(f"pile of {len(pile)} exceeds MAX_PILE={MAX_PILE}")
+    blocks = [encode_one(c) for c in pile]
+    blocks += [np.zeros(width, dtype=np.float32)] * (MAX_PILE - len(pile))
+    return blocks
+
+
+def _pegging_context(record):
+    """The count, how many cards the opponent has left, and who deals -
+    the same for every encoding."""
+    opp = 1 - record["player"]
+    opp_played = sum(1 for who, _ in record["history"] if who == opp)
+    return [
+        one_hot(record["count"], MAX_COUNT),
+        one_hot(4 - opp_played, MAX_OPP_CARDS),
+        np.array([float(record["is_dealer"])], dtype=np.float32),
+    ]
+
+
 def encode_pegging(record, candidate):
     """One pegging decision -> a 610-length input vector.
 
@@ -90,32 +117,127 @@ def encode_pegging(record, candidate):
     so the same function scores every legal option at play time. The net is
     a value net: run it once per legal card and take the best.
 
-    Note this uses full 52-card encoding while pegging is actually suit
-    blind - no rule in the phase looks at suit. It reuses encode_cards for
-    consistency with the discard model, at the cost of making the net
-    relearn that the 5 of hearts and the 5 of spades peg identically.
+    Full 52-card encoding, which makes the net learn separately that the 5
+    of hearts and the 5 of spades peg identically - see
+    encode_pegging_ranks. Kept because pegging checkpoints v1-v4 read it.
     """
-    opp = 1 - record["player"]
-    opp_played = sum(1 for who, _ in record["history"] if who == opp)
-
-    pile = record["pile"]
-    if len(pile) > MAX_PILE:
-        raise ValueError(f"pile of {len(pile)} exceeds MAX_PILE={MAX_PILE}")
-
-    # oldest card first, zero-padded on the right so position means
-    # "how far into this segment", not "how far from the end"
-    pile_blocks = [encode_cards([c]) for c in pile]
-    pile_blocks += [np.zeros(DECK_SIZE, dtype=np.float32)] * (MAX_PILE - len(pile))
-
     return np.concatenate([
         encode_cards(record["my_hand"]),
         encode_cards([candidate]),
         encode_cards(seen_cards(record)),
-        *pile_blocks,
-        one_hot(record["count"], MAX_COUNT),
-        one_hot(4 - opp_played, MAX_OPP_CARDS),
-        np.array([float(record["is_dealer"])], dtype=np.float32),
+        *_pile_blocks(record["pile"], lambda c: encode_cards([c]), DECK_SIZE),
+        *_pegging_context(record),
     ])
+
+
+# Pegging, suit-blind. No rule in pegging looks at suit - fifteens, 31,
+# pairs and runs are all about rank - so the 52-card encoding makes the net
+# learn four times over that the four 5s behave alike. Encoding by rank is
+# under a third of the size and loses nothing that scores. It does lose one
+# faint clue: an opponent playing several cards of one suit may have kept a
+# flush, which says a little about which ranks they still hold.
+NUM_RANKS = len(VALUES)                     # 13
+RANK_INDEX = {v: i for i, v in enumerate(VALUES)}
+
+PEGGING_RANK_FEATURE_SIZE = (
+    NUM_RANKS          # my remaining hand, count per rank
+    + NUM_RANKS        # the candidate card's rank
+    + NUM_RANKS        # every card I have seen, count per rank
+    + NUM_RANKS * MAX_PILE
+    + MAX_COUNT
+    + MAX_OPP_CARDS
+    + 1                # is_dealer
+)                      # 181
+
+
+def rank_index(card):
+    return RANK_INDEX[card.split('_')[0]]   # KeyError means a malformed card string
+
+
+def encode_rank_counts(cards):
+    """Card strings -> how many of each rank, scaled so four of a kind is 1.
+
+    Counts rather than presence: three 5s seen means the opponent holds at
+    most one, and that is most of what there is to reason about.
+    """
+    vec = np.zeros(NUM_RANKS, dtype=np.float32)
+    for card in cards:
+        vec[rank_index(card)] += 0.25
+    return vec
+
+
+def encode_pegging_ranks(record, candidate):
+    """One pegging decision -> a 181-length, suit-blind input vector.
+
+    The same information as encode_pegging, in the same order, with every
+    card reduced to its rank. Two candidates of the same rank get identical
+    vectors, which is correct: they peg identically.
+    """
+    rank = lambda c: one_hot(rank_index(c), NUM_RANKS)
+    return np.concatenate([
+        encode_rank_counts(record["my_hand"]),
+        rank(candidate),
+        encode_rank_counts(seen_cards(record)),
+        *_pile_blocks(record["pile"], rank, NUM_RANKS),
+        *_pegging_context(record),
+    ])
+
+
+# Pegging for wins. What a point is worth depends on the score, and so does
+# what is about to be counted: pone needing 10 with 12 in hand has already
+# won unless the dealer pegs out first. The show points are my own four
+# cards and the cut, so nothing here is hidden information - but the rank
+# encoding alone cannot recover them, since it never says which of the cards
+# I have seen are the ones I kept.
+LADDER = 40             # beyond this, nobody gets there this round
+TARGET_SCORE = 121
+SCORE_FEATURE_SIZE = 3 * LADDER + 3
+PEGGING_WIN_FEATURE_SIZE = PEGGING_RANK_FEATURE_SIZE + SCORE_FEATURE_SIZE   # 304
+
+
+def ladder(n):
+    """n points needed -> that many ones. Each step is its own input because
+    win probability turns on exact distances, not a smooth function of them."""
+    vec = np.zeros(LADDER, dtype=np.float32)
+    vec[:max(0, n)] = 1.0
+    return vec
+
+
+def encode_score(mine, theirs, show):
+    need, they_need = TARGET_SCORE - mine, TARGET_SCORE - theirs
+    return np.concatenate([
+        ladder(need),
+        ladder(they_need),
+        ladder(need - show),        # still needed if I peg nothing more
+        np.array([need / TARGET_SCORE, they_need / TARGET_SCORE, show / 29],
+                 dtype=np.float32),
+    ])
+
+
+def encode_pegging_win(record, candidate):
+    """One pegging decision -> a 304-length vector: the suit-blind encoding,
+    then the score and what my hand will count."""
+    me = record["player"]
+    kept = record["my_hand"] + [c for who, c in record["history"] if who == me]
+    return np.concatenate([
+        encode_pegging_ranks(record, candidate),
+        encode_score(*record["scores"], score_hand(kept, record["cut"], False)),
+    ])
+
+
+# Input width -> encoder. A checkpoint records its first layer's width, so
+# this tells any saved pegging model which encoding it was trained on.
+PEGGING_ENCODERS = {
+    PEGGING_FEATURE_SIZE: encode_pegging,
+    PEGGING_RANK_FEATURE_SIZE: encode_pegging_ranks,
+    PEGGING_WIN_FEATURE_SIZE: encode_pegging_win,
+}
+
+# names for the command line
+PEGGING_FEATURE_SETS = {
+    'cards': PEGGING_FEATURE_SIZE,
+    'ranks': PEGGING_RANK_FEATURE_SIZE,
+}
 
 
 if __name__ == '__main__':

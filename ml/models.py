@@ -39,9 +39,12 @@ class PeggingNet(nn.Module):
     Run it once per legal card and take the best. Framing it this way means
     illegal moves are simply never scored, so there is no action mask.
 
-    Wider than the discard nets because the input is six times larger and
-    the target is far noisier - pegging labels come from real games, not
-    from enumeration.
+    Wider than the discard nets because the target is far noisier -
+    pegging labels come from real games, not from enumeration.
+
+    input_size picks the encoding: PEGGING_FEATURE_SIZE (610, by card) or
+    PEGGING_RANK_FEATURE_SIZE (181, suit-blind). ml.features.PEGGING_ENCODERS
+    maps each back to its encoder.
 
     Two outputs: points I go on to take, and points I hand over. Their
     difference is the decision value, but keeping them apart says whether a
@@ -50,9 +53,9 @@ class PeggingNet(nn.Module):
     splitting.
     """
 
-    def __init__(self):
+    def __init__(self, input_size=PEGGING_FEATURE_SIZE):
         super().__init__()
-        self.fc1 = nn.Linear(PEGGING_FEATURE_SIZE, 256)
+        self.fc1 = nn.Linear(input_size, 256)
         self.fc2 = nn.Linear(256, 256)
         self.fc3 = nn.Linear(256, 128)
         self.fc4 = nn.Linear(128, 2)

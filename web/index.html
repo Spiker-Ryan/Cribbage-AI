@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cribbage AI · play a neural net that plays to win</title>
+  <meta name="description" content="Play cribbage against a neural network that plays to win, and watch how it decides: every layer, every simulated hand.">
+  <meta name="theme-color" content="#0a4a34">
+  <meta name="color-scheme" content="dark">
+  <!-- Runs in your browser. Nothing is sent anywhere unless you choose to share a game. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2352311c'/%3E%3Cg fill='%230f0704'%3E%3Ccircle cx='9' cy='10' r='1.8'/%3E%3Ccircle cx='9' cy='16' r='1.8'/%3E%3Ccircle cx='9' cy='22' r='1.8'/%3E%3Ccircle cx='16' cy='10' r='1.8'/%3E%3Ccircle cx='16' cy='22' r='1.8'/%3E%3Ccircle cx='23' cy='16' r='1.8'/%3E%3Ccircle cx='23' cy='22' r='1.8'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%23d9a441'/%3E%3Ccircle cx='23' cy='10' r='3.4' fill='%23aeb6bd'/%3E%3C/svg%3E">
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="s-0" viewBox="0 0 100 100"><path d="M50 2C50 2 96 38 96 62c0 15-11 25-24 25-9 0-15-4-19-10 1 9 5 16 13 21H34c8-5 12-12 13-21-4 6-10 10-19 10C15 87 4 77 4 62 4 38 50 2 50 2z"/></symbol>
+    <symbol id="s-1" viewBox="0 0 100 100"><path d="M50 94C22 70 3 52 3 31 3 15 15 5 28 5c10 0 18 6 22 14 4-8 12-14 22-14 13 0 25 10 25 26 0 21-19 39-47 63z"/></symbol>
+    <symbol id="s-2" viewBox="0 0 100 100"><path d="M50 2c11 17 24 33 40 48-16 15-29 31-40 48C39 81 26 65 10 50 26 35 39 19 50 2z"/></symbol>
+    <symbol id="s-3" viewBox="0 0 100 100"><path d="M50 4a22 22 0 0 1 20 31 22 22 0 1 1-12 37c1 10 5 18 13 25H29c8-7 12-15 13-25a22 22 0 1 1-12-37A22 22 0 0 1 50 4z"/></symbol>
+    <symbol id="i-new" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-log" viewBox="0 0 24 24"><path d="M8 6h12"/><path d="M8 12h12"/><path d="M8 18h12"/><path d="M4 6h.01"/><path d="M4 12h.01"/><path d="M4 18h.01"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></symbol>
+    <symbol id="i-grow" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-7 7"/><path d="M10 20H4v-6"/><path d="M4 20l7-7"/></symbol>
+    <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M4 14h6v6"/><path d="M10 14l-7 7"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11"/></symbol>
+  </svg>
+
+  <a class="skip" href="#table">Skip to the table</a>
+
+  <header class="top glass">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#52311c"/>
+        <g fill="#0f0704"><circle cx="9" cy="10" r="1.8"/><circle cx="9" cy="16" r="1.8"/><circle cx="9" cy="22" r="1.8"/><circle cx="16" cy="10" r="1.8"/><circle cx="16" cy="22" r="1.8"/><circle cx="23" cy="16" r="1.8"/><circle cx="23" cy="22" r="1.8"/></g>
+        <circle cx="16" cy="16" r="3.4" fill="#d9a441"/><circle cx="23" cy="10" r="3.4" fill="#aeb6bd"/>
+      </svg>
+      <span class="word">Cribbage</span>
+      <span class="tag">against a neural net that plays to win</span>
+    </div>
+    <nav class="tools" aria-label="Game">
+      <button id="new-game" class="btn ghost" type="button"><svg class="icon" aria-hidden="true"><use href="#i-new"/></svg><span>New game</span></button>
+      <button id="log-open" class="btn ghost" type="button"><svg class="icon" aria-hidden="true"><use href="#i-log"/></svg><span>Log</span></button>
+      <button id="share" class="btn ghost" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><span>Share</span></button>
+      <button id="download" class="btn ghost" type="button"><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg><span>Save</span></button>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <aside class="side" aria-label="Scoreboard">
+      <div class="tally glass" id="tally"></div>
+      <div class="board-wrap"><svg class="cboard" id="pegboard" aria-hidden="true"></svg></div>
+    </aside>
+
+    <section class="felt" id="table" aria-label="Card table" tabindex="-1">
+      <div class="top-row">
+        <div class="seat cpu">
+          <div class="seat-label"><i class="pegdot brass" aria-hidden="true"></i>Computer <span class="status" id="cpu-status"></span></div>
+          <div class="hand cpu-hand" id="cpu-hand"></div>
+          <div class="call" id="cpu-call" aria-hidden="true"></div>
+        </div>
+        <div class="count-card glass dark" id="count-card" hidden></div>
+      </div>
+      <div class="center" id="center"></div>
+      <div class="seat you">
+        <div class="prompt" id="prompt" aria-live="polite">Loading the computer player…</div>
+        <div class="hand-wrap">
+          <div class="call" id="my-call" aria-hidden="true"></div>
+          <div class="hand mine" id="my-hand" role="group" aria-label="Your hand"></div>
+        </div>
+        <div class="actions" id="actions"></div>
+      </div>
+      <section class="sheet glass dark" id="sheet" hidden aria-labelledby="sheet-title"></section>
+    </section>
+
+    <aside class="mind glass dark" id="panel" aria-label="Inside the computer's decisions"></aside>
+  </main>
+
+  <p class="visually-hidden" id="said" aria-live="polite"></p>
+
+  <footer class="foot">
+    <p>Runs in your browser: no accounts, no cookies, no tracking. Nothing leaves your device unless you choose to share a game.
+       Made for fun, with no warranty. No money or prizes, ever.</p>
+    <p>© 2026 Ryan Williams · <a href="https://github.com/Spiker-Ryan/Cribbage-AI/blob/main/LICENSE" rel="noopener">personal use only</a></p>
+  </footer>
+
+  <dialog id="share-dialog" aria-labelledby="share-title"></dialog>
+  <dialog id="log-dialog" aria-labelledby="log-title">
+    <div class="dlg">
+      <div class="dlg-head">
+        <h2 id="log-title">Game log</h2>
+        <button class="btn ghost icon-only" id="log-close" type="button" aria-label="Close the log"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <ol class="log" id="log" aria-label="What has happened, newest first"></ol>
+    </div>
+  </dialog>
+
+  <script type="module" src="js/ui.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 Needed for Stage 2 onward. Holds the game/round/pegging loops and whatever
 represents a position (scores, dealer, hands, crib, cut, pile, count).
 """
-from random import shuffle, randrange
+import random
 
 from cribbage import cards, scoring
 
@@ -19,8 +19,14 @@ class GameOver(Exception):
 
 
 class CribbageGame():
-    def __init__(self, player1, player2):
+    def __init__(self, player1, player2, rng=None):
         self.players = [player1, player2]
+
+        # deals, cuts and the first dealer all draw from here, never from the
+        # global generator the players use. A seeded Random lets evaluation
+        # deal two games identical cards - otherwise a player that rolls dice
+        # (epsilon exploration, random pegging) shifts every deal after it.
+        self.rng = random if rng is None else rng
         self.scores = [0, 0]
         self.crib = []
         self.hands = [[], []]
@@ -43,7 +49,7 @@ class CribbageGame():
 
     def deal(self):
         self.deck = cards.gen_deck()
-        shuffle(self.deck)
+        self.rng.shuffle(self.deck)
 
         self.hands = [[], []]
 
@@ -60,10 +66,13 @@ class CribbageGame():
             hand = self.hands[idx]
             # hand out a copy - a player that mutates what it is given would
             # silently corrupt the game rather than failing loudly
-            thrown = self.players[idx].choose_discard(list(hand), idx == self.dealer)
+            thrown = self.players[idx].choose_discard(
+                list(hand), idx == self.dealer, [self.scores[idx], self.scores[1 - idx]])
 
             if len(thrown) != 2:
                 raise ValueError(f"player {idx} discarded {len(thrown)} cards, expected 2")
+            if thrown[0] == thrown[1]:
+                raise ValueError(f"player {idx} discarded {thrown[0]} twice")
             for card in thrown:
                 if card not in hand:
                     raise ValueError(f"player {idx} discarded {card}, which is not in their hand")
@@ -73,7 +82,7 @@ class CribbageGame():
             self.crib.extend(thrown)
 
     def cut_card(self):
-        self.cut = self.deck[randrange(len(self.deck))]
+        self.cut = self.deck[self.rng.randrange(len(self.deck))]
         if "J" in self.cut:
             self.award(self.dealer, 2)
 
@@ -133,6 +142,8 @@ class CribbageGame():
                 "count": self.running_count,
                 "pile": list(self.played_stack),
                 "history": [list(p) for p in self.round_history],
+                # on the board for both to see: mine, then theirs
+                "scores": [self.scores[turn], self.scores[1 - turn]],
             }
 
             card = self.players[turn].choose_play(list(legal), state)
@@ -183,7 +194,7 @@ class CribbageGame():
         self.count_cards()
 
     def play_game(self):
-        self.dealer = randrange(2)
+        self.dealer = self.rng.randrange(2)
 
         # the only place GameOver is caught - it unwinds out of whatever
         # phase, loop, or count was in progress when 121 was reached

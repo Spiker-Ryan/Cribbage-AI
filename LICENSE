@@ -1,0 +1,66 @@
+Cribbage AI Personal Use License, version 1.0
+
+Copyright (c) 2026 Ryan Williams (github.com/Spiker-Ryan). All rights reserved.
+
+This repository and the website built from it (together, "the Software")
+include source code, trained model weights, data, text, graphics and
+design. The copyright holder owns all of it. This license gives you a few
+limited permissions. Anything it does not expressly permit, you may not do.
+
+1. What you may do
+
+   (a) Read and study the Software.
+   (b) Download it and run it on your own devices, for your own personal,
+       non-commercial use.
+   (c) Change your own copy, for that same personal, non-commercial use.
+
+2. What you may not do
+
+   (a) Publish, share, distribute, host, sell, rent, lend or sublicense
+       the Software or any part of it, changed or unchanged. This includes
+       modified versions, the trained model weights, and websites or apps
+       built from it. The only exception is the fork feature of GitHub
+       itself, which GitHub's Terms of Service allow for public
+       repositories. Forks may be used only as this license allows.
+   (b) Use the Software, or anything made from it, for any commercial
+       purpose. That includes using it in or for a product or service,
+       for advertising, or for anything you are paid for.
+   (c) Use the model weights, the data, or the Software's output to train,
+       build or improve any model, product or service that you share with
+       anyone else.
+   (d) Claim that you wrote or own the Software, or any part of it, or
+       remove or change this license or any copyright notice.
+
+3. Ownership
+
+   The copyright holder keeps all right, title and interest in the
+   Software. Changes you make to your own copy are covered by this license
+   like the rest of the Software: you may keep and use them, but you may
+   not share them.
+
+4. What you send
+
+   If you send the copyright holder anything, such as an issue, a pull
+   request, a suggestion, or a game record shared from the website, you
+   grant the copyright holder a perpetual, worldwide, royalty-free,
+   irrevocable license to use, change, publish and sublicense it for any
+   purpose, including training models. You promise you have the right to
+   grant that.
+
+5. Anything else needs permission
+
+   For any use this license does not allow, ask the copyright holder
+   through github.com/Spiker-Ryan. Permission counts only if given in
+   writing.
+
+6. Ending
+
+   If you break any of these terms, your permissions end immediately and
+   you must delete every copy of the Software you have.
+
+7. No warranty, no liability
+
+   The Software is provided "as is", without warranty of any kind, express
+   or implied, including fitness for a particular purpose. To the fullest
+   extent the law allows, the copyright holder is not liable for any
+   claim, damage or loss arising from the Software or its use.
