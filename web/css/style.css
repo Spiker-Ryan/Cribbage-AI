@@ -103,7 +103,6 @@ button { font: inherit; color: inherit; }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .brand .mark { width: 30px; height: 30px; flex: none; border-radius: 8px; box-shadow: 0 3px 0 #24130a, 0 8px 14px -6px rgba(0, 0, 0, 0.5); }
 .brand .word { font-size: 21px; font-weight: 650; letter-spacing: -0.02em; }
-.brand .tag { font-size: 14px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tools { margin-left: auto; display: flex; gap: 2px; }
 
 /* the two pages: the table, and the project */
@@ -114,8 +113,7 @@ button { font: inherit; color: inherit; }
 
 .about { max-width: 1120px; margin: 0 auto; padding: 22px 28px 44px; display: grid; gap: 30px; outline: none; }
 .about-hero { border-radius: 30px; padding: 42px 44px 40px; display: grid; gap: 16px 56px;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); grid-template-areas: "eyebrow stats" "title stats" "lede stats" "actions stats"; align-content: start; }
-.about-hero > .eyebrow { grid-area: eyebrow; }
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); grid-template-areas: "title stats" "lede stats" "actions stats"; align-content: start; }
 .about-hero > h1 { grid-area: title; }
 .about-hero > .lede { grid-area: lede; }
 .about-hero > .hero-actions { grid-area: actions; }
@@ -562,8 +560,6 @@ dialog[open] { animation: rise var(--mid) var(--ease); }
 .log li.points b { color: #fff; }
 .log li.points.cpu b { color: var(--brass-hi); }
 
-@media (max-width: 1120px) { .brand .tag { display: none; } }
-
 /* ---- narrower desktops: the prompt and its button above your hand ----- */
 @media (max-width: 1280px) and (min-width: 901px) {
   .seat.you { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "prompt actions" "hand hand"; gap: 6px 20px; }
@@ -587,7 +583,6 @@ dialog[open] { animation: rise var(--mid) var(--ease); }
 /* ---- phones and narrow windows ----------------------------------------- */
 @media (max-width: 900px) {
   .top { margin: 10px 12px 0; padding: 6px 6px 6px 12px; }
-  .brand .tag { display: none; }
   .tools .btn { padding: 0 12px; }
   .top { flex-wrap: wrap; row-gap: 6px; }
   .views { order: 3; flex-basis: 100%; margin: 0 0 0 -4px; }
@@ -595,7 +590,7 @@ dialog[open] { animation: rise var(--mid) var(--ease); }
   .about { padding: 14px 12px 28px; gap: 24px; }
   .about-hero { padding: 26px 20px 24px; border-radius: 24px; }
   .lede { font-size: 16.5px; }
-  .about-hero { grid-template-columns: 1fr; grid-template-areas: "eyebrow" "title" "lede" "stats" "actions"; }
+  .about-hero { grid-template-columns: 1fr; grid-template-areas: "title" "lede" "stats" "actions"; }
   .hero-stats { gap: 14px; }
   .hero-stats dd { font-size: 30px; }
   .about-block > h2 { font-size: 24px; }
