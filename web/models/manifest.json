@@ -1,0 +1,165 @@
+{
+ "nets": {
+  "discard": {
+   "file": "discard.bin",
+   "layers": [
+    {
+     "in": 104,
+     "out": 128,
+     "weight": 0,
+     "bias": 13312
+    },
+    {
+     "in": 128,
+     "out": 128,
+     "weight": 13440,
+     "bias": 29824
+    },
+    {
+     "in": 128,
+     "out": 2,
+     "weight": 29952,
+     "bias": 30208
+    }
+   ]
+  },
+  "v5_points": {
+   "file": "v5_points.bin",
+   "layers": [
+    {
+     "in": 304,
+     "out": 256,
+     "weight": 0,
+     "bias": 77824
+    },
+    {
+     "in": 256,
+     "out": 256,
+     "weight": 78080,
+     "bias": 143616
+    },
+    {
+     "in": 256,
+     "out": 128,
+     "weight": 143872,
+     "bias": 176640
+    },
+    {
+     "in": 128,
+     "out": 2,
+     "weight": 176768,
+     "bias": 177024
+    }
+   ]
+  },
+  "v4_ranks_all": {
+   "file": "v4_ranks_all.bin",
+   "layers": [
+    {
+     "in": 181,
+     "out": 256,
+     "weight": 0,
+     "bias": 46336
+    },
+    {
+     "in": 256,
+     "out": 256,
+     "weight": 46592,
+     "bias": 112128
+    },
+    {
+     "in": 256,
+     "out": 128,
+     "weight": 112384,
+     "bias": 145152
+    },
+    {
+     "in": 128,
+     "out": 2,
+     "weight": 145280,
+     "bias": 145536
+    }
+   ]
+  },
+  "v2": {
+   "file": "v2.bin",
+   "layers": [
+    {
+     "in": 610,
+     "out": 256,
+     "weight": 0,
+     "bias": 156160
+    },
+    {
+     "in": 256,
+     "out": 256,
+     "weight": 156416,
+     "bias": 221952
+    },
+    {
+     "in": 256,
+     "out": 128,
+     "weight": 222208,
+     "bias": 254976
+    },
+    {
+     "in": 128,
+     "out": 2,
+     "weight": 255104,
+     "bias": 255360
+    }
+   ]
+  },
+  "v1": {
+   "file": "v1.bin",
+   "layers": [
+    {
+     "in": 610,
+     "out": 256,
+     "weight": 0,
+     "bias": 156160
+    },
+    {
+     "in": 256,
+     "out": 256,
+     "weight": 156416,
+     "bias": 221952
+    },
+    {
+     "in": 256,
+     "out": 128,
+     "weight": 222208,
+     "bias": 254976
+    },
+    {
+     "in": 128,
+     "out": 2,
+     "weight": 255104,
+     "bias": 255360
+    }
+   ]
+  }
+ },
+ "pegging": "v5_points",
+ "others": [
+  "v4_ranks_all",
+  "v2",
+  "v1"
+ ],
+ "settings": {
+  "HANDS": 64,
+  "DRAWS": 128,
+  "STRICT": 10,
+  "LOOSE": 4,
+  "SURPRISE": 0.1,
+  "CAUTION": 0.5,
+  "FIRST": 64,
+  "FINALISTS": 5,
+  "SECOND": 192,
+  "THROW_CAUTION": 0.5
+ },
+ "table": {
+  "file": "win_table.bin",
+  "size": 121
+ }
+}

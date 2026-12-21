@@ -287,7 +287,10 @@ def play_rounds(kept, thrown, cut, model, forced=None, check_seat=None, plays=8,
         if forced is not None:
             scripted = script >= 0
             if check_seat is not None:
-                misses += scripted & (turn == check_seat) & (slot != script)
+                # by rank: cards of one rank peg alike, and the net always
+                # names the first of them
+                differ = rank[row, turn, slot] != rank[row, turn, script.clamp(min=0)]
+                misses += scripted & (turn == check_seat) & differ
             slot = torch.where(scripted, script, slot)
 
         played = held[row, slot]

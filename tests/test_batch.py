@@ -147,3 +147,18 @@ def test_a_player_that_improves_on_its_net_sees_only_its_own_cards():
     scores = torch.zeros(200, 2, dtype=torch.long)
     spied, _ = play_deals(hands, cut, discard, spy, scores=scores)
     assert spy.calls and torch.equal(plain, spied)
+
+
+def test_a_scripted_card_fits_if_its_rank_does():
+    """Holding four 5s, leading any of them is what the net would do."""
+    from cribbage.batch import play_rounds
+    from cribbage.players import load_pegging_model
+    net = load_pegging_model()
+    fives = torch.tensor([4, 17, 30, 43])
+    kept = torch.stack([torch.tensor([[0, 13, 26, 39], fives.tolist()])] * 4)
+    thrown = torch.tensor([[[1, 2], [3, 5]]] * 4)
+    forced = torch.full((4, 8), -1)
+    forced[:, 0] = torch.arange(4)
+    _, log = play_rounds(kept, thrown, torch.tensor([6] * 4), net, forced=forced,
+                         check_seat=torch.ones(4, dtype=torch.long), plays=1)
+    assert (log["misses"] == 0).all()

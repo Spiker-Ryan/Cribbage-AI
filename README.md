@@ -12,6 +12,7 @@ checked against a known-correct answer rather than a loss curve.
     tests/       known-answer tests and engine invariants
     data/        generated datasets (gitignored, regenerate with scripts/)
     checkpoints/ trained weights
+    web/         the browser version: the same nets and simulation in JavaScript
 
 `cribbage/scoring.py` is verified exhaustively against an independently
 written scorer across all 12,994,800 possible (hand + cut) positions:
@@ -258,6 +259,32 @@ v4_selfplay, per deal:
 > handed over. The simulating player pegs no more points than v5_points and
 > still wins more: its edge is in which points it goes after, not how many.
 
+**The browser version** (`web/`). The simulating player, rewritten in plain
+JavaScript with no libraries, so it runs in the visitor's browser and the
+site can be static files: nothing to host but the files, and nothing about
+a player leaves their machine. Beside the table, a panel shows each of the
+computer's decisions: the inputs its net read, every unit in every layer,
+the strongest connections between them, and what the simulation found.
+
+`scripts/export_web.py` writes the nets as raw float32 (3.5 MB) and about
+2,500 cases worked out by the Python code. `web/test` holds the JavaScript
+to them: scores, all three encodings, both nets' values and picks, 200
+whole rounds card for card, the simulation's sums on the same imagined
+deals, and 12 whole games ending with the same score every round. Python's
+picks can differ only where a suit-blind net values two cards of one rank
+exactly alike and rounding decides; the game test follows Python there.
+
+> On this Mac a simulated round takes 0.6 ms in JavaScript, after skipping
+> the 80-90% of hidden units a ReLU leaves at zero (2.4 ms before). A
+> discard is 1.3 s on one core, spread over the spare cores in the page; a
+> pegging move is 0.16 s.
+
+Porting it found a bug in the Python: imagined opponents were checked
+against the plays so far slot by slot, so a hand with two 5s that had led
+the second one counted as a misfit and got a tenth of its weight. Fixed by
+comparing ranks. Against v3 it changed nothing measurable: 57.3% ± 0.5%
+over the same 2,000 deals, 57.2% before.
+
 **2 - opponent model** (not built). Predict the opponent's hidden cards.
 The pegging net's `give` column is consistently its weaker one, and that is
 exactly the quantity that depends on cards it cannot see.
@@ -305,6 +332,13 @@ that cannot see the score. Both scripts use v4_ranks_all and refuse one that can
     python3 -m scripts.eval_pegging searchthrow v3              # discards only ('searchpeg': pegging)
     python3 -m pilot.discard_tune 1500          # ~5 min: deals per discard, and caution
     python3 -m pilot.style 3000                 # ~1 min: where pegging points come from
+
+The browser version (Node only for the tests):
+
+    python3 -m scripts.export_web               # nets and test cases into web/
+    node --test web/test/                       # ~5 s
+    node web/test/bench.mjs                     # ~10 s: speed per move
+    python3 -m http.server 8737 --directory web # then open localhost:8737
 
 Plain `python3 path/to/script.py` will not work - Python puts the script's
 own directory on the import path, not the project root.
